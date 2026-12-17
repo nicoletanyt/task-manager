@@ -94,11 +94,14 @@ void printCalendar(tm today) {
     }
 }
 
-Component CalendarYearWindow() {
+Component TaskWindow() {
     class Impl : public ComponentBase {
       private:
       public:
-        Impl() {}
+        Impl() {
+            Add(Container::Vertical(
+                {Renderer([&] { return vbox({text("Todo 1")}); })}));
+        }
     };
     return Make<Impl>();
 }
@@ -111,7 +114,6 @@ Component CalendarMonthWindow(const tm today) {
         int wday = getWday();
 
         int getWday() {
-
             tm *timeInfo;
             time_t rawtime;
 
@@ -137,14 +139,15 @@ Component CalendarMonthWindow(const tm today) {
                     text("Sun"),
                 },
                 FlexboxConfig().Set(
-                    FlexboxConfig::JustifyContent::SpaceEvenly));
+                    FlexboxConfig::JustifyContent::SpaceAround));
         }
         Element monthHeader() {
             return text(monthNames[month]) | bold | center;
         }
 
-        Element weekView(int weekStart, int weekEnd) {
+        Elements weekView(int weekStart, int weekEnd) {
             Elements items = {};
+            auto cell = [](string t) { return text(t) | center | border; };
 
             for (int i = weekStart; i < weekEnd; i++) {
                 if (i < wday) {
@@ -152,38 +155,31 @@ Component CalendarMonthWindow(const tm today) {
                 } else {
                     Element label =
                         (today.tm_mday == i && today.tm_mon == month)
-                            ? text(to_string(i)) | color(Color::Red)
-                            : text(to_string(i));
+                            ? cell(to_string(i)) | color(Color::Red)
+                            : cell(to_string(i));
                     items.push_back(label);
                 }
             }
-            Element container =
-                flexbox(items, FlexboxConfig().SetGap(1, 1).Set(
-                                   FlexboxConfig::JustifyContent::SpaceEvenly));
-            return container;
+            return items | flex;
         }
 
         Element monthView() {
             Elements monthItems = {};
 
+            vector<Elements> gridContent;
+
             int monthMax = getMonthMax(month);
             for (int i = 0; i <= monthMax; i += 7) {
-                monthItems.push_back(weekView(i, min(i + 7, monthMax + 1)));
+                gridContent.push_back(weekView(i, min(i + 7, monthMax + 1)));
             }
-
-            Element container =
-                flexbox(monthItems,
-                        FlexboxConfig().Set(FlexboxConfig::Direction::Column)
-                        // .Set(FlexboxConfig::JustifyContent::SpaceEvenly)
-
-                );
-            return container;
+            auto grid = gridbox(gridContent) | flex;
+            return grid;
         }
 
       public:
         Impl(const tm t) : today(t) {
             Add(Container::Vertical({Renderer([&] {
-                return vbox({monthHeader(),
+                return vbox({monthHeader(), separatorEmpty(),
                              emptyElement() | size(HEIGHT, EQUAL, 2),
                              weekLabels(), monthView()});
             })}));
@@ -202,42 +198,22 @@ int main() {
     // printCalendar(today);
     // printToday(today);
 
-    // Element title = text("FTXUI Dashboard") | bold | center;
-    // Element left_panel = text("Left Panel") | border;
-    // Element right_panel = vbox({
-    //                           text("Main Content Area") | flex,
-    //                           separator(),
-    //                           text("Status: Ready") | dim,
-    //                       }) |
-    //                       border | flex;
-    //
-    // Element document = vbox({
-    //     title,
-    //     separator(),
-    //     hbox({left_panel, right_panel}) | flex,
-    // });
-
     auto app = App::Fullscreen();
 
-    auto yearWindow = Window({
-        .inner = CalendarYearWindow(),
-        .title = "Calendar (y)",
-        .left = 0,
-        .top = 0,
+    auto taskWindow = Window({
+        .inner = TaskWindow(),
+        .title = "Task Window",
         .width = Terminal::Size().dimx,
         .height = Terminal::Size().dimy,
     });
     auto monthWindow = Window({
         .inner = CalendarMonthWindow(today),
-        .title = "Calendar (m)",
-        .left = 0,
-        .top = 0,
+        .title = "Calendar",
         .width = Terminal::Size().dimx,
         .height = Terminal::Size().dimy,
     });
 
-    // auto mainComponent = Container::Horizontal({yearWindow, monthWindow});
-    auto mainComponent = Container::Horizontal({monthWindow});
+    auto mainComponent = Container::Horizontal({monthWindow, taskWindow});
 
     mainComponent |= CatchEvent([&](Event event) {
         if (event == Event::q) {

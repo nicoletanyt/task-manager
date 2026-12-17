@@ -4,11 +4,11 @@ project(main)
 
 add_subdirectory(external/ftxui)
 
-add_executable(main main.cpp)
+add_executable(main src/main.cpp)
 
 target_sources(main
   PRIVATE
-    main.cpp
+    src/main.cpp
 )
 target_link_libraries(main
   PRIVATE ftxui::screen
