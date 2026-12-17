@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.23)
+
+project(main)
+
+add_subdirectory(external/ftxui)
+
+add_executable(main main.cpp)
+
+target_sources(main
+  PRIVATE
+    main.cpp
+)
+target_link_libraries(main
+  PRIVATE ftxui::screen
+  PRIVATE ftxui::dom
+  PRIVATE ftxui::component
+)
+
