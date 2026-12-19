@@ -1,11 +1,6 @@
-#include <algorithm>
-#include <ctime>
 #include <ftxui/component/app.hpp>
-#include <ftxui/dom/deprecated.hpp>
-#include <ftxui/dom/flexbox_config.hpp>
 #include <iostream>
 #include <string>
-#include <utility>
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
@@ -16,12 +11,9 @@
 using namespace std;
 using namespace ftxui;
 
-const string monthNames[12] = {"January",   "Feburary", "March",    "April",
+const string monthNames[12] = {"January",   "February", "March",    "April",
                                "May",       "June",     "July",     "August",
                                "September", "October",  "November", "December"};
-const char *weekday[] = {"Monday", "Tuesday",  "Wednesday", "Thursday",
-                         "Friday", "Saturday", "Sunday"};
-pair<int, int> monthStartEnd[12] = {};
 
 int getMonthMax(int month) {
     // with 31 days: January, March, May, July, August, October, and December
@@ -33,77 +25,24 @@ int getMonthMax(int month) {
                : 30;
 }
 
-void printToday(tm date) {
-    char todayFormatted[50];
-    strftime(todayFormatted, 50, "Today: %B %e, %Y", &date);
-    cout << todayFormatted << "\n";
-}
-
-void printWeek(int weekStart, int weekEnd, const tm today, int month) {
-    for (int i = weekStart; i < weekEnd; i++) {
-        string day = i < 10 ? "0" + to_string(i) : to_string(i);
-
-        if (today.tm_mday == i && today.tm_mon == month)
-            cout << "\033[31m" << day << "\033[0m\t";
-        else
-            cout << day << "\t";
-    }
-    cout << "\n";
-}
-
-void printMonth(int wday, int month, const tm today) {
-    cout << monthNames[month] << "\n\n";
-    cout << " M\tT\tW\tT\tF\tS\tS \n\n";
-
-    // print first week
-    for (int i = 0; i < wday; i++)
-        cout << "  \t";
-
-    printWeek(1, 7 - wday + 1, today, month);
-
-    // print the rest
-    int monthMax = getMonthMax(month);
-    for (int i = 7 - wday + 1; i <= monthMax; i += 7) {
-        printWeek(i, min(i + 7, monthMax + 1), today, month);
-    }
-}
-
 int convertToMon(int wday) {
     if (wday == 0)
         return 6;
     return wday - 1;
 }
 
-void printCalendar(tm today) {
-    // TODO: move this into the window
-    for (int i = 0; i < 12; i++) {
-        tm *timeInfo;
-        time_t rawtime;
+int getWday(int year, int month) {
+    tm tm = {};
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month;
+    tm.tm_mday = 1;
 
-        time(&rawtime);
-        timeInfo = localtime(&rawtime);
-        timeInfo->tm_year = 2026 - 1900;
-        timeInfo->tm_mon = i;
-        timeInfo->tm_mday = 1;
-
-        mktime(timeInfo);
-
-        // cout << weekday[convertToMon(timeInfo->tm_wday)] << "\n";
-        printMonth(convertToMon(timeInfo->tm_wday), i, today);
-        cout << "\n";
-    }
+    mktime(&tm);
+    return convertToMon(tm.tm_wday);
 }
 
 Component TaskWindow() {
-    class Impl : public ComponentBase {
-      private:
-      public:
-        Impl() {
-            Add(Container::Vertical(
-                {Renderer([&] { return vbox({text("Todo 1")}); })}));
-        }
-    };
-    return Make<Impl>();
+    return Renderer([&] { return vbox({text("Todo 1")}); });
 }
 
 Component CalendarMonthWindow(const tm today) {
@@ -111,21 +50,7 @@ Component CalendarMonthWindow(const tm today) {
       private:
         int month = 11;
         const tm today;
-        int wday = getWday();
-
-        int getWday() {
-            tm *timeInfo;
-            time_t rawtime;
-
-            time(&rawtime);
-            timeInfo = localtime(&rawtime);
-            timeInfo->tm_year = 2026 - 1900;
-            timeInfo->tm_mon = month;
-            timeInfo->tm_mday = 1;
-
-            mktime(timeInfo);
-            return convertToMon(timeInfo->tm_wday);
-        }
+        int dayOffset = getWday(2026, month);
 
         Element weekLabels() {
             return flexbox(
@@ -145,43 +70,52 @@ Component CalendarMonthWindow(const tm today) {
             return text(monthNames[month]) | bold | center;
         }
 
-        Elements weekView(int weekStart, int weekEnd) {
-            Elements items = {};
-            auto cell = [](string t) { return text(t) | center | border; };
-
-            for (int i = weekStart; i < weekEnd; i++) {
-                if (i < wday) {
-                    items.push_back(emptyElement());
-                } else {
-                    Element label =
-                        (today.tm_mday == i && today.tm_mon == month)
-                            ? cell(to_string(i)) | color(Color::Red)
-                            : cell(to_string(i));
-                    items.push_back(label);
-                }
-            }
-            return items | flex;
-        }
-
         Element monthView() {
-            Elements monthItems = {};
-
             vector<Elements> gridContent;
-
+            Elements cells;
+            auto cell = [](string n) {
+                return text(n == "" ? "" : n) | center | border;
+            };
             int monthMax = getMonthMax(month);
-            for (int i = 0; i <= monthMax; i += 7) {
-                gridContent.push_back(weekView(i, min(i + 7, monthMax + 1)));
+
+            for (int i = 0; i < dayOffset; i++)
+                cells.push_back(cell(""));
+            for (int i = 1; i <= monthMax; i++) {
+                string n = to_string(i);
+                if (i < 10)
+                    n = "0" + n;
+
+                if (today.tm_mday == i && today.tm_mon == month)
+                    cells.push_back(cell(n) | color(Color::Red));
+                else
+                    cells.push_back(cell(n));
             }
-            auto grid = gridbox(gridContent) | flex;
+            // add the rest to make it multiple of 7
+            int count = cells.size() % 7 == 0 ? 0 : 7 - (cells.size() % 7);
+            for (int i = 0; i < count; i++)
+                cells.push_back(cell(""));
+
+            for (int i = 0; i < cells.size() / 7; i++) {
+                Elements row;
+                for (int j = 0; j < 7; j++) {
+                    row.push_back(cells[i * 7 + j]);
+                }
+                gridContent.push_back(row | xflex);
+            }
+
+            auto grid = gridbox(gridContent) | xflex;
             return grid;
         }
 
       public:
         Impl(const tm t) : today(t) {
             Add(Container::Vertical({Renderer([&] {
-                return vbox({monthHeader(), separatorEmpty(),
-                             emptyElement() | size(HEIGHT, EQUAL, 2),
-                             weekLabels(), monthView()});
+                return vbox({
+                    monthHeader(),
+                    separatorEmpty(),
+                    weekLabels(),
+                    monthView(),
+                });
             })}));
         }
     };
@@ -195,27 +129,18 @@ int main() {
     time(&now);
     today = *localtime(&now);
 
-    // printCalendar(today);
-    // printToday(today);
-
     auto app = App::Fullscreen();
 
-    auto taskWindow = Window({
-        .inner = TaskWindow(),
-        .title = "Task Window",
-        .width = Terminal::Size().dimx,
-        .height = Terminal::Size().dimy,
-    });
-    auto monthWindow = Window({
-        .inner = CalendarMonthWindow(today),
-        .title = "Calendar",
-        .width = Terminal::Size().dimx,
-        .height = Terminal::Size().dimy,
+    int mainSize = 100;
+    auto component = ResizableSplit({
+        .main = TaskWindow(),
+        .back = CalendarMonthWindow(today),
+        .direction = Direction::Right,
+        .main_size = &mainSize,
+        .separator_func = [] { return separatorDouble(); },
     });
 
-    auto mainComponent = Container::Horizontal({monthWindow, taskWindow});
-
-    mainComponent |= CatchEvent([&](Event event) {
+    component |= CatchEvent([&](Event event) {
         if (event == Event::q) {
             app.Exit();
             return true;
@@ -223,7 +148,7 @@ int main() {
         return false;
     });
 
-    app.Loop(mainComponent);
+    app.Loop(component);
 
     return 0;
 }
