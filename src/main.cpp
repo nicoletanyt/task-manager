@@ -15,6 +15,11 @@ const string monthNames[12] = {"January",   "February", "March",    "April",
                                "May",       "June",     "July",     "August",
                                "September", "October",  "November", "December"};
 
+struct Todo {
+    string title;
+    bool completed;
+};
+
 int getMonthMax(int month) {
     // with 31 days: January, March, May, July, August, October, and December
     if (month == 1)
@@ -41,8 +46,17 @@ int getWday(int year, int month) {
     return convertToMon(tm.tm_wday);
 }
 
-Component TaskWindow() {
-    return Renderer([&] { return vbox({text("Todo 1")}); });
+// TODO: add some update() and render() functions
+Component TaskWindow(vector<Todo> todos) {
+    Elements todoElements;
+
+    for (Todo &todo : todos) {
+        todoElements.push_back(text(todo.title));
+    }
+    Element t = vflow(todoElements);
+
+    return Renderer(
+        [=] { return vbox({text("Todo 1") | bold, t}) | borderEmpty; });
 }
 
 Component CalendarMonthWindow(const tm today) {
@@ -122,6 +136,9 @@ Component CalendarMonthWindow(const tm today) {
     return Make<Impl>(today);
 }
 
+// TODO:
+void createNewTodo() {}
+
 int main() {
     time_t now;
     tm today;
@@ -131,9 +148,12 @@ int main() {
 
     auto app = App::Fullscreen();
 
+    vector<Todo> todos = {
+        {"game", false}, {"sleep", true}, {"do something", false}};
+
     int mainSize = 100;
     auto component = ResizableSplit({
-        .main = TaskWindow(),
+        .main = TaskWindow(todos),
         .back = CalendarMonthWindow(today),
         .direction = Direction::Right,
         .main_size = &mainSize,
@@ -143,6 +163,11 @@ int main() {
     component |= CatchEvent([&](Event event) {
         if (event == Event::q) {
             app.Exit();
+            return true;
+        }
+        if (event == Event::a) {
+            // create new todo
+            createNewTodo();
             return true;
         }
         return false;
