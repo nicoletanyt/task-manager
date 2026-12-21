@@ -1,8 +1,9 @@
+#pragma once
+
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component_base.hpp>
 #include <ftxui/component/event.hpp>
 using namespace ftxui;
-#pragma once
 
 class CalendarView : public ftxui::ComponentBase {
   public:

@@ -1,21 +1,46 @@
 #include "tasks.hpp"
+#include "shared.hpp"
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
 
 Element TaskView::OnRender() {
-    return vbox({text("Todo 1") | bold, taskList()}) | borderEmpty;
+    Element title = text("Tasks") | bold | center;
+    Element modeIndicator = text(modeToString(_mode));
+
+    return vbox({title, taskList(), filler(),
+                 _isNewTodo ? _input->Render() : emptyElement(),
+                 modeIndicator | borderEmpty}) |
+           borderEmpty;
 }
 
 bool TaskView::OnEvent(Event event) {
-    if (event == Event::a) {
-        // create new todo
-        createNewTodo();
-        return true;
+    switch (_mode) {
+    case Mode::Normal: {
+        if (event == Event::a) {
+            _isNewTodo = true;
+            _mode = Mode::Insert;
+            _input->TakeFocus();
+            return true;
+        } else {
+            _isNewTodo = false;
+        }
+        break;
+    }
+    case Mode::Insert: {
+        if (_input->Focused() && event == Event::Escape) {
+            createNewTodo();
+        }
+        return ComponentBase::OnEvent(event);
+    }
     }
     return false;
 }
 
-void TaskView::createNewTodo() {};
+void TaskView::createNewTodo() {
+    _todos.push_back({"[ ] " + newTodo, false});
+    newTodo = "";
+    _isNewTodo = false;
+};
 
 Element TaskView::taskList() {
     Elements elements;
@@ -26,9 +51,6 @@ Element TaskView::taskList() {
     return vflow(elements);
 }
 
-Component CreateTaskView(std::vector<Todo> &todos) {
-    // return Renderer(
-    //     [=] {});
-
-    return Make<TaskView>(todos);
+Component CreateTaskView(std::vector<Todo> &todos, Mode &mode) {
+    return Make<TaskView>(todos, mode);
 }
