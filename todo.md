@@ -1,6 +1,9 @@
-done with nested subtasks
+# aesthetics
 
 - work on spacing? making it better?
-- work on due dates
+- show indicator for focused inputs
 
-- for calendar, hl to move between months
+# proper stuff
+
+- work on due dates
+- read from md file

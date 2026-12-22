@@ -36,13 +36,9 @@ int main() {
     const float width = Terminal::Size().dimx;
     const float height = Terminal::Size().dimy;
 
-    Component calendar = CreateCalendarView(state.today);
+    Component calendar = CreateCalendarView(state.today, state.mode);
     Component tasks = CreateTaskView(state.todos, state.mode);
 
-    // Element modeIndicator = text("Mode " + modeToString(state.mode)) | bold;
-    // Component modeRenderer = Renderer([&] { return modeIndicator; });
-
-    int selectedPanel = 0;
     Component component = ResizableSplit({
         .main = tasks,
         .back = calendar,
@@ -65,9 +61,10 @@ int main() {
                 state.mode = Mode::Normal;
             }
             break;
+            return true;
         }
         }
-        return false;
+        return calendar->OnEvent(event) || tasks->OnEvent(event);
     });
 
     app.Loop(component);

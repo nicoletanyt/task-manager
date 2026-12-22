@@ -1,6 +1,8 @@
 #include "calendar.hpp"
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <ftxui/screen/string.hpp>
+#include <stdexcept>
 #include <string>
 using namespace std;
 
@@ -27,36 +29,103 @@ int CalendarView::convertToMon(int wday) {
     return wday - 1;
 }
 
-int CalendarView::getWday(int year, int month) {
-    tm tm = {};
-    tm.tm_year = year - 1900;
-    tm.tm_mon = month;
-    tm.tm_mday = 1;
+int CalendarView::getWday() {
+    tm tm = {.tm_mday = 1, .tm_mon = month, .tm_year = year};
 
     mktime(&tm);
     return convertToMon(tm.tm_wday);
 }
 
+SearchStatus CalendarView::goToDate() {
+    // parse search
+    stringstream ss(search);
+    string token;
+    vector<int> results;
+
+    while (getline(ss, token, '/')) {
+        try {
+            results.push_back(stoi(token));
+        } catch (const runtime_error &e) {
+            return SearchStatus::Invalid;
+        }
+    }
+    if (results.size() > 3 || results.size() == 0)
+        return SearchStatus::Invalid;
+
+    // TODO:
+    int d = _today.tm_mday, m = _today.tm_mon, y = _today.tm_year;
+    if (results.size() >= 1)
+        d = results[0];
+    if (results.size() >= 2)
+        m = results[1] - 1;
+    if (results.size() == 3)
+        y = results[2] - 1900;
+
+    // validation
+    if (d < 1 || d > getMonthMax(m))
+        return SearchStatus::Invalid;
+    if (m < 0 || m > 11)
+        return SearchStatus::Invalid;
+
+    searchDay = {.tm_mday = d, .tm_mon = m, .tm_year = y};
+    year = y;
+    month = m;
+    search = "";
+
+    return SearchStatus::Valid;
+};
+
 Element CalendarView::OnRender() {
-    return vbox({
-               header(),
-               separatorEmpty(),
-               dayLabels(),
-               grid(),
-           }) |
+    Element searchElement = _searchInput->Render();
+
+    if (searchStatus == SearchStatus::Invalid)
+        searchElement |= bgcolor(Color::Red1);
+
+    return vbox({header(), separatorEmpty(), dayLabels(), grid(), filler(),
+                 searchElement}) |
            borderEmpty;
 }
 
 bool CalendarView::OnEvent(Event event) {
-    // TODO:
-    if (event == Event::ArrowRight) {
-        return true;
+    switch (_mode) {
+    case Mode::Normal: {
+        if (event == Event::h) {
+            month--;
+            if (month < 0) {
+                month = 11;
+                year--;
+            }
+            return true;
+        } else if (event == Event::l) {
+            month++;
+            if (month == 12) {
+                month = 0;
+                year++;
+            }
+            return true;
+        } else if (event == Event::t) {
+            month = _today.tm_mon;
+            year = _today.tm_year;
+            return true;
+        } else if (event == Event::g) {
+            _searchInput->TakeFocus();
+            _mode = Mode::Insert;
+            return true;
+        }
+        break;
+    }
+    case Mode::Insert: {
+        if (_searchInput->Focused()) {
+            return _searchInput->OnEvent(event);
+        }
+    }
     }
     return false;
 }
 
 Element CalendarView::header() {
-    return text(MONTH_NAMES[_month]) | bold | center;
+    return text(MONTH_NAMES[month] + " - " + to_string(year + 1900)) | bold |
+           center;
 }
 Element CalendarView::dayLabels() {
     Elements elements;
@@ -71,19 +140,26 @@ Element CalendarView::grid() {
     auto cell = [](string n) {
         return text(n == "" ? "" : n) | center | border;
     };
-    int monthMax = getMonthMax(_month);
+    int monthMax = getMonthMax(month);
+    int dayOffset = getWday();
 
-    for (int i = 0; i < _dayOffset; i++)
+    for (int i = 0; i < dayOffset; i++)
         cells.push_back(cell(""));
     for (int i = 1; i <= monthMax; i++) {
         string n = to_string(i);
         if (i < 10)
             n = "0" + n;
 
-        if (_today.tm_mday == i && _today.tm_mon == _month)
-            cells.push_back(cell(n) | color(Color::Red));
-        else
-            cells.push_back(cell(n));
+        auto item = cell(n);
+        if (searchDay.tm_mday == i && searchDay.tm_mon == month &&
+            searchDay.tm_year == year)
+            item |= color(Color::DodgerBlue2);
+
+        if (_today.tm_mday == i && _today.tm_mon == month &&
+            _today.tm_year == year)
+            item |= color(Color::Red);
+
+        cells.push_back(item);
     }
     // add the rest to make it multiple of 7
     int count = cells.size() % 7 == 0 ? 0 : 7 - (cells.size() % 7);
@@ -102,6 +178,6 @@ Element CalendarView::grid() {
     return grid;
 }
 
-Component CreateCalendarView(const tm &today) {
-    return Make<CalendarView>(today);
+Component CreateCalendarView(const tm &today, Mode &mode) {
+    return Make<CalendarView>(today, mode);
 };

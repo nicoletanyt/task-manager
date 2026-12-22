@@ -28,21 +28,26 @@ bool TaskView::OnEvent(Event event) {
             selectedIndex =
                 min(selectedIndex + 1, (int)visibleRows(_todos, 1).size() - 1);
             selectedTodo();
+            return true;
         } else if (event == Event::k) {
             selectedIndex = max(selectedIndex - 1, 0);
             selectedTodo();
+            return true;
         } else if (event == Event::i) {
             _isNewSubtask = true;
             _mode = Mode::Insert;
             _subtaskInput->TakeFocus();
             newSubtask = "";
+            return true;
         } else if (event == Event::Escape) {
             _isNewSubtask = false;
             _isNewTodo = false;
+            return true;
         } else if (event == Event::Character(" ")) {
             toggleOpen();
+            return true;
         }
-        break;
+        return false;
     }
     case Mode::Insert: {
         if (event == Event::Escape) {
@@ -58,7 +63,6 @@ bool TaskView::OnEvent(Event event) {
         return ComponentBase::OnEvent(event);
     }
     }
-    return false;
 }
 
 void TaskView::createNewSubtask() {
