@@ -1,3 +1,6 @@
-working on tasks
+done with nested subtasks
 
-on enter, createNewTodo() should create a new todo -> show this
+- work on spacing? making it better?
+- work on due dates
+
+- for calendar, hl to move between months

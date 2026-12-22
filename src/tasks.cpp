@@ -1,14 +1,17 @@
 #include "tasks.hpp"
+#include "ftxui/dom/elements.hpp"
 #include "shared.hpp"
+#include <algorithm>
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <string>
 
 Element TaskView::OnRender() {
     Element title = text("Tasks") | bold | center;
     Element modeIndicator = text(modeToString(_mode));
 
-    return vbox({title, taskList(), filler(),
-                 _isNewTodo ? _input->Render() : emptyElement(),
+    return vbox({title, separatorEmpty(), taskList(visibleRows(_todos, 1)),
+                 filler(), _isNewTodo ? _input->Render() : emptyElement(),
                  modeIndicator | borderEmpty}) |
            borderEmpty;
 }
@@ -21,33 +24,109 @@ bool TaskView::OnEvent(Event event) {
             _mode = Mode::Insert;
             _input->TakeFocus();
             return true;
-        } else {
+        } else if (event == Event::j) {
+            selectedIndex =
+                min(selectedIndex + 1, (int)visibleRows(_todos, 1).size() - 1);
+            selectedTodo();
+        } else if (event == Event::k) {
+            selectedIndex = max(selectedIndex - 1, 0);
+            selectedTodo();
+        } else if (event == Event::i) {
+            _isNewSubtask = true;
+            _mode = Mode::Insert;
+            _subtaskInput->TakeFocus();
+            newSubtask = "";
+        } else if (event == Event::Escape) {
+            _isNewSubtask = false;
             _isNewTodo = false;
+        } else if (event == Event::Character(" ")) {
+            toggleOpen();
         }
         break;
     }
     case Mode::Insert: {
-        if (_input->Focused() && event == Event::Escape) {
-            createNewTodo();
+        if (event == Event::Escape) {
+            if (_input->Focused())
+                createNewTodo();
+            if (_subtaskInput->Focused())
+                createNewSubtask();
         }
+        if (_isNewSubtask)
+            return _subtaskInput->OnEvent(event);
+        if (_isNewTodo)
+            return _input->OnEvent(event);
         return ComponentBase::OnEvent(event);
     }
     }
     return false;
 }
 
-void TaskView::createNewTodo() {
-    _todos.push_back({"[ ] " + newTodo, false});
-    newTodo = "";
-    _isNewTodo = false;
+void TaskView::createNewSubtask() {
+    visibleRows(_todos, 1)[selectedIndex].todo->subtasks.push_back(
+        {"[ ] " + newSubtask, false, false, {}});
+    newSubtask = "";
+    _isNewSubtask = false;
+    _mode = Mode::Normal;
 };
 
-Element TaskView::taskList() {
-    Elements elements;
+void TaskView::createNewTodo() {
+    _todos.push_back({"[ ] " + newTodo, false, true, {}});
+    newTodo = "";
+    _isNewTodo = false;
+    _mode = Mode::Normal;
+};
 
-    for (Todo &todo : _todos) {
-        elements.push_back(text(todo.title));
+void TaskView::toggleOpen() {
+    if (selectedTodo() == nullptr)
+        return;
+    if (selectedTodo()->subtasks.size() > 0)
+        selectedTodo()->opened = !selectedTodo()->opened;
+}
+
+Todo *TaskView::selectedTodo() {
+    vector<Row> rows = visibleRows(_todos, 1);
+    if (selectedIndex < 0 || selectedIndex >= rows.size())
+        return nullptr;
+    return rows[selectedIndex].todo;
+}
+
+vector<Row> TaskView::visibleRows(vector<Todo> &todos, int depth) {
+    vector<Row> rows;
+    for (Todo &todo : todos) {
+        rows.push_back({&todo, depth});
+        if (todo.opened && todo.subtasks.size() > 0) {
+            vector<Row> sub = visibleRows(todo.subtasks, depth + 1);
+            rows.insert(rows.end(), sub.begin(), sub.end());
+        }
     }
+    return rows;
+}
+
+Element TaskView::taskList(vector<Row> rows) {
+    Elements elements;
+    for (int i = 0; i < rows.size(); i++) {
+        string indentation = string(rows[i].depth * 2, ' ');
+        Element openIndicator =
+            rows[i].todo->opened ? text(" ● ") : text(" ○ ");
+        Element item =
+            hflow({text(indentation + rows[i].todo->title), filler(),
+                   rows[i].todo->subtasks.size() > 0 ? openIndicator
+                                                     : emptyElement()}) |
+            flex;
+        if (selectedIndex == i) {
+            item |= bold;
+            item |= borderDashed;
+        } else {
+            item |= borderEmpty;
+        }
+        elements.push_back(item);
+
+        // render subtask input
+        if (selectedIndex == i && _isNewSubtask) {
+            elements.push_back(_subtaskInput->Render());
+        }
+    }
+
     return vflow(elements);
 }
 
