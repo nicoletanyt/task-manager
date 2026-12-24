@@ -14,11 +14,15 @@ enum class Mode;
 enum class InputID;
 struct AppState;
 
+enum class TaskStatus { Todo, Doing, Done };
+
 struct Todo {
     std::string title;
-    bool completed;
-    bool opened;
-    std::vector<Todo> subtasks;
+    TaskStatus status = TaskStatus::Todo;
+    // kept when the todo is done, but only shown while it isn't
+    std::string statusNote = "";
+    bool opened = false;
+    std::vector<Todo> subtasks = {};
 };
 
 struct Row {
@@ -36,15 +40,17 @@ class TaskView : public ftxui::ComponentBase {
     vector<Todo> &_todos;
 
   private:
-    string newTodo = "", newSubtask = "";
+    string newTodo = "", newSubtask = "", statusNote = "";
     bool _isNewTodo = false;
     bool _isNewSubtask = false;
+    bool _isEditingNote = false;
+    int _noteCursor = 0;
     Mode &_mode;
     InputID &_focusedInput;
     int selectedIndex = 0;
     string filename;
 
-    Component _input, _subtaskInput;
+    Component _input, _subtaskInput, _noteInput;
 
     Element taskList(vector<Row> rows);
     Component newTaskInput();
@@ -53,6 +59,9 @@ class TaskView : public ftxui::ComponentBase {
     void createNewTodo();
     void createNewSubtask();
     void toggleOpen();
+    void cycleStatus();
+    void startEditingNote();
+    void saveNote();
 
     bool loadFromFile();
 };

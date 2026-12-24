@@ -9,6 +9,21 @@
 #include <string>
 #include <vector>
 
+static const TaskStatus ALL_STATUSES[] = {TaskStatus::Todo, TaskStatus::Doing,
+                                          TaskStatus::Done};
+
+// checkbox shown before the title, both on screen and in the file
+static string statusPrefix(TaskStatus status) {
+    switch (status) {
+    case TaskStatus::Doing:
+        return "[~] ";
+    case TaskStatus::Done:
+        return "[x] ";
+    default:
+        return "[ ] ";
+    }
+}
+
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
                    string filename)
     : _todos(todos), _mode(mode), _focusedInput(focusedInput),
@@ -29,6 +44,16 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
     _subtaskInput = Input(&newSubtask, "Enter subtask...", newSubtaskStyle);
 
     Add(_subtaskInput);
+
+    InputOption noteStyle = InputOption::Spacious();
+    noteStyle.multiline = false;
+    noteStyle.cursor_position = &_noteCursor;
+    noteStyle.on_enter = [this]() { saveNote(); };
+    noteStyle.transform =
+        inputFocusStyle(mode, focusedInput, InputID::StatusNote);
+    _noteInput = Input(&statusNote, "Enter status note...", noteStyle);
+
+    Add(_noteInput);
 
     // load todos
     bool success = loadFromFile();
@@ -72,9 +97,16 @@ bool TaskView::OnEvent(Event event) {
         } else if (event == Event::Escape) {
             _isNewSubtask = false;
             _isNewTodo = false;
+            _isEditingNote = false;
             return true;
         } else if (event == Event::Character(" ")) {
             toggleOpen();
+            return true;
+        } else if (event == Event::x) {
+            cycleStatus();
+            return true;
+        } else if (event == Event::n) {
+            startEditingNote();
             return true;
         } else if (event == Event::w) {
             bool success = writeToFile(filename, _todos);
@@ -89,6 +121,8 @@ bool TaskView::OnEvent(Event event) {
             if (_subtaskInput->Focused())
                 createNewSubtask();
         }
+        if (_isEditingNote)
+            return _noteInput->OnEvent(event);
         if (_isNewSubtask)
             return _subtaskInput->OnEvent(event);
         if (_isNewTodo)
@@ -100,14 +134,14 @@ bool TaskView::OnEvent(Event event) {
 
 void TaskView::createNewSubtask() {
     getVisibleRows(_todos, 1)[selectedIndex].todo->subtasks.push_back(
-        {"[ ] " + newSubtask, false, false, {}});
+        {.title = newSubtask});
     newSubtask = "";
     _isNewSubtask = false;
     _mode = Mode::Normal;
 };
 
 void TaskView::createNewTodo() {
-    _todos.push_back({"[ ] " + newTodo, false, true, {}});
+    _todos.push_back({.title = newTodo, .opened = true});
     newTodo = "";
     _isNewTodo = false;
     _mode = Mode::Normal;
@@ -118,6 +152,44 @@ void TaskView::toggleOpen() {
         return;
     if (selectedTodo()->subtasks.size() > 0)
         selectedTodo()->opened = !selectedTodo()->opened;
+}
+
+void TaskView::cycleStatus() {
+    Todo *todo = selectedTodo();
+    if (todo == nullptr)
+        return;
+    switch (todo->status) {
+    case TaskStatus::Todo:
+        todo->status = TaskStatus::Doing;
+        break;
+    case TaskStatus::Doing:
+        todo->status = TaskStatus::Done;
+        break;
+    case TaskStatus::Done:
+        todo->status = TaskStatus::Todo;
+        break;
+    }
+}
+
+void TaskView::startEditingNote() {
+    Todo *todo = selectedTodo();
+    if (todo == nullptr || todo->status == TaskStatus::Done)
+        return;
+    statusNote = todo->statusNote;
+    _noteCursor = statusNote.size();
+    _isEditingNote = true;
+    _mode = Mode::Insert;
+    _noteInput->TakeFocus();
+    _focusedInput = InputID::StatusNote;
+}
+
+void TaskView::saveNote() {
+    Todo *todo = selectedTodo();
+    if (todo != nullptr)
+        todo->statusNote = statusNote;
+    statusNote = "";
+    _isEditingNote = false;
+    _mode = Mode::Normal;
 }
 
 Todo *TaskView::selectedTodo() {
@@ -142,21 +214,37 @@ vector<Row> getVisibleRows(vector<Todo> &todos, int depth) {
 Element TaskView::taskList(vector<Row> rows) {
     Elements elements;
     for (int i = 0; i < rows.size(); i++) {
+        const Todo &todo = *rows[i].todo;
+        bool isDone = todo.status == TaskStatus::Done;
+        bool isEditingNote = selectedIndex == i && _isEditingNote;
         string indentation = string(rows[i].depth * 2, ' ');
         Element openIndicator =
-            rows[i].todo->opened ? text(" ● ") : text(" ○ ");
+            todo.opened ? text(" ● ") : text(" ○ ");
         Element item =
-            hflow({text(indentation + rows[i].todo->title), filler(),
-                   rows[i].todo->subtasks.size() > 0 ? openIndicator
-                                                     : emptyElement()}) |
+            hflow({text(indentation + statusPrefix(todo.status) + todo.title),
+                   filler(),
+                   todo.subtasks.size() > 0 ? openIndicator : emptyElement()}) |
             flex;
+        if (isDone) {
+            item |= dim;
+        } else if (!todo.statusNote.empty() && !isEditingNote) {
+            // line the note up with the title, past the checkbox
+            string noteIndent = indentation + string(4, ' ');
+            item = vbox({item, hbox({text(noteIndent),
+                                     paragraph(todo.statusNote) | dim | flex})});
+        }
         if (selectedIndex == i) {
             item |= bold;
             item |= borderDashed;
+            item |= focus;
         } else {
             item |= borderEmpty;
         }
         elements.push_back(item);
+
+        if (isEditingNote) {
+            elements.push_back(_noteInput->Render());
+        }
 
         // render subtask input
         if (selectedIndex == i && _isNewSubtask) {
@@ -164,12 +252,14 @@ Element TaskView::taskList(vector<Row> rows) {
         }
     }
 
-    return vflow(elements);
+    // scroll to keep the selected todo visible when the list is too tall
+    return vbox(elements) | yframe | yflex_shrink;
 }
 
 bool TaskView::loadFromFile() {
     ifstream file(filename);
     string line;
+    Todo *lastTodo = nullptr;
 
     if (!file.is_open())
         return false;
@@ -188,27 +278,44 @@ bool TaskView::loadFromFile() {
             continue;
 
         line = line.substr(depth - 1, line.size());
-        line = "[ ] " + line;
-        if (depth == 1) {
-            _todos.push_back({line, false, false, {}});
-        } else {
-            // walk down the last todo of each level to find the parent
-            vector<Todo> *siblings = &_todos;
-            for (int i = 0; i < depth - 1 && !siblings->empty(); i++) {
-                siblings = &siblings->back().subtasks;
-            }
-            siblings->push_back({line, false, false, {}});
+
+        // a note belongs to the todo above it
+        if (lastTodo != nullptr && line.rfind("> ", 0) == 0) {
+            lastTodo->statusNote = line.substr(2);
+            continue;
         }
+
+        // lines without a checkbox are plain titles that are still to do
+        Todo todo = {.title = line};
+        for (TaskStatus status : ALL_STATUSES) {
+            string prefix = statusPrefix(status);
+            if (line.rfind(prefix, 0) == 0) {
+                todo.status = status;
+                todo.title = line.substr(prefix.size());
+                break;
+            }
+        }
+
+        // walk down the last todo of each level to find the parent
+        vector<Todo> *siblings = &_todos;
+        for (int i = 0; i < depth - 1 && !siblings->empty(); i++) {
+            siblings = &siblings->back().subtasks;
+        }
+        siblings->push_back(todo);
+        lastTodo = &siblings->back();
     }
 
     return true;
 }
 
-// one line per todo, with a leading tab for each level of nesting
+// one line per todo, with a leading tab for each level of nesting. A status
+// note goes on its own line below, one level deeper and starting with "> "
 static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
     for (const Todo &todo : todos) {
-        // skip the "[ ] " prefix
-        out << string(depth, '\t') << todo.title.substr(4) << "\n";
+        out << string(depth, '\t') << statusPrefix(todo.status) << todo.title
+            << "\n";
+        if (!todo.statusNote.empty())
+            out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
         writeTodos(out, todo.subtasks, depth + 1);
     }
 }
