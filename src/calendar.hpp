@@ -13,8 +13,10 @@ enum SearchStatus { Valid, Invalid, Pending };
 
 class CalendarView : public ftxui::ComponentBase {
   public:
-    CalendarView(const tm &today, Mode &mode, InputID &focusedInput)
-        : _today(today), _mode(mode), _focusedInput(focusedInput) {
+    CalendarView(const vector<Todo> &todos, const tm &today, Mode &mode,
+                 InputID &focusedInput)
+        : _todos(todos), _today(today), agendaDay(toDate(today)), _mode(mode),
+          _focusedInput(focusedInput) {
         month = _today.tm_mon;
         year = today.tm_year;
 
@@ -33,9 +35,12 @@ class CalendarView : public ftxui::ComponentBase {
     bool OnEvent(Event event) override;
 
   private:
+    const vector<Todo> &_todos;
     int month, year;
     const tm _today;
-    tm searchDay;
+    tm searchDay = {};
+    // the last day that was searched for, or today
+    Date agendaDay;
     Mode &_mode;
     InputID &_focusedInput;
 
@@ -44,7 +49,6 @@ class CalendarView : public ftxui::ComponentBase {
     SearchStatus searchStatus = SearchStatus::Pending;
 
     // helper functions
-    int getMonthMax(int month);
     int convertToMon(int wday);
     int getWday();
     SearchStatus goToDate();
@@ -52,6 +56,7 @@ class CalendarView : public ftxui::ComponentBase {
     Element header();
     Element dayLabels();
     Element grid();
+    Element agenda();
 };
 
 Component CreateCalendarView(AppState &state);

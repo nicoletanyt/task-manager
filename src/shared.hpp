@@ -15,6 +15,7 @@ enum class InputID {
     AddSubtask,
     EditTask,
     StatusNote,
+    TaskDates,
     CalendarSearch,
     None
 };

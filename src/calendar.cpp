@@ -1,5 +1,6 @@
 #include "calendar.hpp"
 #include "shared.hpp"
+#include <algorithm>
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/string.hpp>
@@ -10,17 +11,27 @@ const string MONTH_NAMES[12] = {
     "January", "February", "March",     "April",   "May",      "June",
     "July",    "August",   "September", "October", "November", "December"};
 
-const string DAY_LABELS[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+// a todo with a date on some day, and which of its dates that is
+struct DayEntry {
+    const Todo *todo;
+    DateField field;
+};
 
-// TODO: leap year
-int CalendarView::getMonthMax(int month) {
-    // with 31 days: January, March, May, July, August, October, and December
-    if (month == 1)
-        return 28;
-    return month == 0 || month == 2 || month == 4 || month == 6 || month == 7 ||
-                   month == 9 || month == 11
-               ? 31
-               : 30;
+// everything on that day that isn't done yet, including subtasks
+static vector<DayEntry> getDayEntries(const vector<Todo> &todos,
+                                      const Date &day) {
+    vector<DayEntry> entries;
+    for (const Todo &todo : todos) {
+        for (DateField field : ALL_DATE_FIELDS) {
+            vector<Date> dates = getDates(todo, field);
+            if (todo.status != TaskStatus::Done &&
+                find(dates.begin(), dates.end(), day) != dates.end())
+                entries.push_back({&todo, field});
+        }
+        vector<DayEntry> sub = getDayEntries(todo.subtasks, day);
+        entries.insert(entries.end(), sub.begin(), sub.end());
+    }
+    return entries;
 }
 
 int CalendarView::convertToMon(int wday) {
@@ -62,12 +73,13 @@ SearchStatus CalendarView::goToDate() {
         y = results[2] - 1900;
 
     // validation
-    if (d < 1 || d > getMonthMax(m))
-        return SearchStatus::Invalid;
     if (m < 0 || m > 11)
+        return SearchStatus::Invalid;
+    if (d < 1 || d > getDaysInMonth(m + 1, y + 1900))
         return SearchStatus::Invalid;
 
     searchDay = {.tm_mday = d, .tm_mon = m, .tm_year = y};
+    agendaDay = toDate(searchDay);
     year = y;
     month = m;
     search = "";
@@ -81,8 +93,8 @@ Element CalendarView::OnRender() {
     if (searchStatus == SearchStatus::Invalid)
         searchElement |= bgcolor(Color::Red1);
 
-    return vbox({header(), separatorEmpty(), dayLabels(), grid(), filler(),
-                 searchElement}) |
+    return vbox({header(), separatorEmpty(), dayLabels(), grid(), agenda(),
+                 filler(), searchElement}) |
            borderEmpty;
 }
 
@@ -106,6 +118,7 @@ bool CalendarView::OnEvent(Event event) {
         } else if (event == Event::t) {
             month = _today.tm_mon;
             year = _today.tm_year;
+            agendaDay = toDate(_today);
             return true;
         } else if (event == Event::g) {
             _searchInput->TakeFocus();
@@ -141,7 +154,7 @@ Element CalendarView::grid() {
     auto cell = [](string n) {
         return text(n == "" ? "" : n) | center | border;
     };
-    int monthMax = getMonthMax(month);
+    int monthMax = getDaysInMonth(month + 1, year + 1900);
     int dayOffset = getWday();
 
     for (int i = 0; i < dayOffset; i++)
@@ -159,6 +172,18 @@ Element CalendarView::grid() {
         if (_today.tm_mday == i && _today.tm_mon == month &&
             _today.tm_year == year)
             item |= color(Color::Red);
+
+        // a dot on the bottom border for each kind of date on this day
+        vector<DayEntry> entries =
+            getDayEntries(_todos, {i, month + 1, year + 1900});
+        Elements dots;
+        for (DateField field : ALL_DATE_FIELDS) {
+            if (any_of(entries.begin(), entries.end(),
+                       [&](const DayEntry &e) { return e.field == field; }))
+                dots.push_back(text("●") | color(dateFieldColor(field)));
+        }
+        if (!dots.empty())
+            item = dbox({item, vbox({filler(), hbox(dots) | center})});
 
         cells.push_back(item);
     }
@@ -179,6 +204,27 @@ Element CalendarView::grid() {
     return grid;
 }
 
+// what is planned for the last searched day, or for today
+Element CalendarView::agenda() {
+    vector<DayEntry> entries = getDayEntries(_todos, agendaDay);
+    if (entries.empty())
+        return emptyElement();
+
+    Date today = toDate(_today);
+    Elements elements = {
+        separatorEmpty(),
+        text(agendaDay == today ? "Today" : formatShortDate(agendaDay, today)) |
+            bold,
+    };
+    for (const DayEntry &entry : entries) {
+        elements.push_back(hbox({text("● " + dateFieldLabel(entry.field) + " ") |
+                                     color(dateFieldColor(entry.field)),
+                                 text(entry.todo->title)}));
+    }
+    return vbox(elements) | yframe | yflex_shrink;
+}
+
 Component CreateCalendarView(AppState &state) {
-    return Make<CalendarView>(state.today, state.mode, state.focusedInput);
+    return Make<CalendarView>(state.todos, state.today, state.mode,
+                              state.focusedInput);
 };

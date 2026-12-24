@@ -24,10 +24,62 @@ static string statusPrefix(TaskStatus status) {
     }
 }
 
+string dateFieldLabel(DateField field) {
+    switch (field) {
+    case DateField::Assigned:
+        return "assigned";
+    case DateField::Target:
+        return "target";
+    default:
+        return "due";
+    }
+}
+
+Color dateFieldColor(DateField field) {
+    switch (field) {
+    case DateField::Assigned:
+        return Color::Cyan;
+    case DateField::Target:
+        return Color::Yellow;
+    default:
+        return Color::Magenta;
+    }
+}
+
+vector<Date> getDates(const Todo &todo, DateField field) {
+    if (field == DateField::Assigned)
+        return todo.assignedDates;
+    const optional<Date> &date =
+        field == DateField::Target ? todo.targetDate : todo.dueDate;
+    return date ? vector<Date>{*date} : vector<Date>{};
+}
+
+bool setDates(Todo &todo, DateField field, vector<Date> dates) {
+    sort(dates.begin(), dates.end());
+    dates.erase(unique(dates.begin(), dates.end()), dates.end());
+
+    if (field == DateField::Assigned) {
+        todo.assignedDates = dates;
+        return true;
+    }
+    if (dates.size() > 1)
+        return false;
+    optional<Date> &date =
+        field == DateField::Target ? todo.targetDate : todo.dueDate;
+    date = dates.empty() ? nullopt : optional<Date>(dates[0]);
+    return true;
+}
+
+// shown before the dates of a field in the file
+static string datePrefix(DateField field) {
+    return "@" + dateFieldLabel(field) + " ";
+}
+
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-                   string filename, Notification &notification)
+                   string filename, Notification &notification, const tm &today)
     : _todos(todos), _mode(mode), _focusedInput(focusedInput),
-      filename(filename), _notification(notification) {
+      filename(filename), _notification(notification),
+      _today(toDate(today)) {
     InputOption newTaskStyle = InputOption::Spacious();
     newTaskStyle.multiline = false;
     newTaskStyle.on_enter = [this]() { createNewTodo(); };
@@ -64,6 +116,17 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
     _titleInput = Input(&editedTitle, "Enter task title...", titleStyle);
 
     Add(_titleInput);
+
+    InputOption datesStyle = InputOption::Spacious();
+    datesStyle.multiline = false;
+    datesStyle.cursor_position = &_datesCursor;
+    datesStyle.on_enter = [this]() { saveDates(); };
+    datesStyle.transform =
+        inputFocusStyle(mode, focusedInput, InputID::TaskDates);
+    _datesInput =
+        Input(&editedDates, "DD/MM/YYYY, DD/MM or weekday...", datesStyle);
+
+    Add(_datesInput);
 
     // load todos
     if (loadFromFile())
@@ -113,6 +176,7 @@ bool TaskView::OnEvent(Event event) {
             _isNewTodo = false;
             _isEditingNote = false;
             _isEditingTitle = false;
+            _editingDates = nullopt;
             return true;
         } else if (event == Event::Character(" ")) {
             toggleOpen();
@@ -128,6 +192,15 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::d) {
             deleteTodo();
+            return true;
+        } else if (event == Event::A) {
+            startEditingDates(DateField::Assigned);
+            return true;
+        } else if (event == Event::T) {
+            startEditingDates(DateField::Target);
+            return true;
+        } else if (event == Event::D) {
+            startEditingDates(DateField::Due);
             return true;
         } else if (event == Event::w) {
             if (writeToFile(filename, _todos))
@@ -146,6 +219,8 @@ bool TaskView::OnEvent(Event event) {
             if (_subtaskInput->Focused())
                 createNewSubtask();
         }
+        if (_editingDates)
+            return _datesInput->OnEvent(event);
         if (_isEditingTitle)
             return _titleInput->OnEvent(event);
         if (_isEditingNote)
@@ -265,6 +340,44 @@ void TaskView::deleteTodo() {
     selectedIndex = max(min(selectedIndex, lastIndex), 0);
 }
 
+void TaskView::startEditingDates(DateField field) {
+    Todo *todo = selectedTodo();
+    if (todo == nullptr)
+        return;
+    editedDates = joinDates(getDates(*todo, field));
+    _datesCursor = editedDates.size();
+    _editingDates = field;
+    _mode = Mode::Insert;
+    _datesInput->TakeFocus();
+    _focusedInput = InputID::TaskDates;
+}
+
+void TaskView::saveDates() {
+    Todo *todo = selectedTodo();
+    if (todo != nullptr && _editingDates) {
+        vector<Date> dates;
+        for (const string &token : splitDates(editedDates)) {
+            optional<Date> date = parseDateInput(token, _today);
+            // keep the input open, so that it can be corrected
+            if (!date) {
+                _notification.show(NotificationType::Error,
+                                   "Invalid date: " + token);
+                return;
+            }
+            dates.push_back(*date);
+        }
+        if (!setDates(*todo, *_editingDates, dates)) {
+            _notification.show(NotificationType::Error,
+                               "Only one " + dateFieldLabel(*_editingDates) +
+                                   " date is allowed");
+            return;
+        }
+    }
+    editedDates = "";
+    _editingDates = nullopt;
+    _mode = Mode::Normal;
+}
+
 Todo *TaskView::selectedTodo() {
     vector<Row> rows = getVisibleRows(_todos, 1);
     if (selectedIndex < 0 || selectedIndex >= rows.size())
@@ -284,6 +397,27 @@ vector<Row> getVisibleRows(vector<Todo> &todos, int depth) {
     return rows;
 }
 
+// all the dates that are set, wrapping when they don't fit on one line
+Element TaskView::taskDates(const Todo &todo) {
+    Elements elements;
+    for (DateField field : ALL_DATE_FIELDS) {
+        vector<Date> dates = getDates(todo, field);
+        if (dates.empty())
+            continue;
+
+        bool isOverdue = field == DateField::Due && dates[0] < _today &&
+                         todo.status != TaskStatus::Done;
+        string label = isOverdue ? "overdue" : dateFieldLabel(field);
+        elements.push_back(text(label + " ") | color(dateFieldColor(field)));
+        for (size_t i = 0; i < dates.size(); i++) {
+            string end = i + 1 < dates.size() ? ", " : "  ";
+            elements.push_back(text(formatShortDate(dates[i], _today) + end) |
+                               color(dateFieldColor(field)));
+        }
+    }
+    return hflow(elements);
+}
+
 Element TaskView::taskList(vector<Row> rows) {
     Elements elements;
     for (int i = 0; i < rows.size(); i++) {
@@ -298,14 +432,23 @@ Element TaskView::taskList(vector<Row> rows) {
                    filler(),
                    todo.subtasks.size() > 0 ? openIndicator : emptyElement()}) |
             flex;
-        if (isDone) {
-            item |= dim;
-        } else if (!todo.statusNote.empty() && !isEditingNote) {
-            // line the note up with the title, past the checkbox
-            string noteIndent = indentation + string(4, ' ');
-            item = vbox({item, hbox({text(noteIndent),
-                                     paragraph(todo.statusNote) | dim | flex})});
+        // line the details up with the title, past the checkbox
+        string detailIndent = indentation + string(4, ' ');
+        Elements details = {item};
+        if (!isDone && !todo.statusNote.empty() && !isEditingNote) {
+            details.push_back(hbox({text(detailIndent),
+                                    paragraph(todo.statusNote) | dim | flex}));
         }
+        bool hasDates = !todo.assignedDates.empty() || todo.targetDate ||
+                        todo.dueDate;
+        if (hasDates) {
+            details.push_back(
+                hbox({text(detailIndent), taskDates(todo) | flex}));
+        }
+        if (details.size() > 1)
+            item = vbox(details);
+        if (isDone)
+            item |= dim;
         if (selectedIndex == i) {
             item |= bold;
             item |= borderDashed;
@@ -323,6 +466,12 @@ Element TaskView::taskList(vector<Row> rows) {
             elements.push_back(_titleInput->Render());
         }
 
+        if (selectedIndex == i && _editingDates) {
+            Element label = text(" " + dateFieldLabel(*_editingDates) + " ") |
+                            color(dateFieldColor(*_editingDates));
+            elements.push_back(hbox({label, _datesInput->Render() | flex}));
+        }
+
         // render subtask input
         if (selectedIndex == i && _isNewSubtask) {
             elements.push_back(_subtaskInput->Render());
@@ -331,6 +480,25 @@ Element TaskView::taskList(vector<Row> rows) {
 
     // scroll to keep the selected todo visible when the list is too tall
     return vbox(elements) | yframe | yflex_shrink;
+}
+
+// reads a line of dates into the todo. Returns false if it isn't a valid one.
+static bool loadDates(Todo &todo, const string &line) {
+    for (DateField field : ALL_DATE_FIELDS) {
+        string prefix = datePrefix(field);
+        if (line.rfind(prefix, 0) != 0)
+            continue;
+
+        vector<Date> dates;
+        for (const string &token : splitDates(line.substr(prefix.size()))) {
+            optional<Date> date = parseDate(token);
+            if (!date)
+                return false;
+            dates.push_back(*date);
+        }
+        return !dates.empty() && setDates(todo, field, dates);
+    }
+    return false;
 }
 
 bool TaskView::loadFromFile() {
@@ -362,6 +530,11 @@ bool TaskView::loadFromFile() {
             continue;
         }
 
+        // so do its dates. Invalid ones load as a plain title below, so that
+        // they are visible and don't get lost on the next save
+        if (lastTodo != nullptr && loadDates(*lastTodo, line))
+            continue;
+
         // lines without a checkbox are plain titles that are still to do
         Todo todo = {.title = line};
         for (TaskStatus status : ALL_STATUSES) {
@@ -386,13 +559,20 @@ bool TaskView::loadFromFile() {
 }
 
 // one line per todo, with a leading tab for each level of nesting. A status
-// note goes on its own line below, one level deeper and starting with "> "
+// note goes on its own line below, one level deeper and starting with "> ",
+// followed by a line for each kind of date that is set, such as "@due "
 static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
     for (const Todo &todo : todos) {
         out << string(depth, '\t') << statusPrefix(todo.status) << todo.title
             << "\n";
         if (!todo.statusNote.empty())
             out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
+        for (DateField field : ALL_DATE_FIELDS) {
+            vector<Date> dates = getDates(todo, field);
+            if (!dates.empty())
+                out << string(depth + 1, '\t') << datePrefix(field)
+                    << joinDates(dates) << "\n";
+        }
         writeTodos(out, todo.subtasks, depth + 1);
     }
 }
@@ -409,5 +589,5 @@ bool writeToFile(const string &filename, const vector<Todo> &todos) {
 
 Component CreateTaskView(AppState &state) {
     return Make<TaskView>(state.todos, state.mode, state.focusedInput,
-                          state.filename, state.notification);
+                          state.filename, state.notification, state.today);
 }
