@@ -16,6 +16,7 @@ struct AppState {
     tm &today;
     Mode mode;
     InputID focusedInput;
+    string filename;
 };
 
 function<Element(InputState)> inputFocusStyle(Mode &mode, InputID &focused,

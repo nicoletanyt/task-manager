@@ -28,19 +28,21 @@ struct Row {
 
 class TaskView : public ftxui::ComponentBase {
   public:
-    TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput);
+    TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
+             string filename);
     Element OnRender() override;
     bool OnEvent(Event event) override;
 
-  private:
     vector<Todo> &_todos;
-    vector<Row> visibleRows(vector<Todo> &todos, int depth);
+
+  private:
     string newTodo = "", newSubtask = "";
     bool _isNewTodo = false;
     bool _isNewSubtask = false;
     Mode &_mode;
     InputID &_focusedInput;
     int selectedIndex = 0;
+    string filename;
 
     Component _input, _subtaskInput;
 
@@ -51,6 +53,11 @@ class TaskView : public ftxui::ComponentBase {
     void createNewTodo();
     void createNewSubtask();
     void toggleOpen();
+
+    bool loadFromFile();
 };
 
 Component CreateTaskView(AppState &state);
+
+bool writeToFile(const string &filename, const vector<Todo> &todos);
+vector<Row> getVisibleRows(vector<Todo> &todos, int depth);

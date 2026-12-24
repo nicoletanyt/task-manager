@@ -5,4 +5,8 @@
 # proper stuff
 
 - work on due dates
-- read from md file
+
+- instead of "complete", add a taskStatus enum. if "todo" or "doing", can add a "status note"
+
+- make an alert/confirmation banner
+  - for success for loading & writing from file (todo)

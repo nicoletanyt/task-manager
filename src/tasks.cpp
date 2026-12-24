@@ -2,14 +2,17 @@
 #include "ftxui/dom/elements.hpp"
 #include "shared.hpp"
 #include <algorithm>
+#include <fstream>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_options.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <string>
 #include <vector>
 
-TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput)
-    : _todos(todos), _mode(mode), _focusedInput(focusedInput) {
+TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
+                   string filename)
+    : _todos(todos), _mode(mode), _focusedInput(focusedInput),
+      filename(filename) {
     InputOption newTaskStyle = InputOption::Spacious();
     newTaskStyle.multiline = false;
     newTaskStyle.on_enter = [this]() { createNewTodo(); };
@@ -26,13 +29,16 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput)
     _subtaskInput = Input(&newSubtask, "Enter subtask...", newSubtaskStyle);
 
     Add(_subtaskInput);
+
+    // load todos
+    bool success = loadFromFile();
 };
 
 Element TaskView::OnRender() {
     Element title = text("Tasks") | bold | center;
     Element modeIndicator = text(modeToString(_mode));
 
-    return vbox({title, separatorEmpty(), taskList(visibleRows(_todos, 1)),
+    return vbox({title, separatorEmpty(), taskList(getVisibleRows(_todos, 1)),
                  filler(), _isNewTodo ? _input->Render() : emptyElement(),
                  modeIndicator | borderEmpty}) |
            borderEmpty;
@@ -48,8 +54,8 @@ bool TaskView::OnEvent(Event event) {
             _focusedInput = InputID::AddTask;
             return true;
         } else if (event == Event::j) {
-            selectedIndex =
-                min(selectedIndex + 1, (int)visibleRows(_todos, 1).size() - 1);
+            selectedIndex = min(selectedIndex + 1,
+                                (int)getVisibleRows(_todos, 1).size() - 1);
             selectedTodo();
             return true;
         } else if (event == Event::k) {
@@ -69,6 +75,9 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::Character(" ")) {
             toggleOpen();
+            return true;
+        } else if (event == Event::w) {
+            bool success = writeToFile(filename, _todos);
             return true;
         }
         return false;
@@ -90,7 +99,7 @@ bool TaskView::OnEvent(Event event) {
 }
 
 void TaskView::createNewSubtask() {
-    visibleRows(_todos, 1)[selectedIndex].todo->subtasks.push_back(
+    getVisibleRows(_todos, 1)[selectedIndex].todo->subtasks.push_back(
         {"[ ] " + newSubtask, false, false, {}});
     newSubtask = "";
     _isNewSubtask = false;
@@ -112,18 +121,18 @@ void TaskView::toggleOpen() {
 }
 
 Todo *TaskView::selectedTodo() {
-    vector<Row> rows = visibleRows(_todos, 1);
+    vector<Row> rows = getVisibleRows(_todos, 1);
     if (selectedIndex < 0 || selectedIndex >= rows.size())
         return nullptr;
     return rows[selectedIndex].todo;
 }
 
-vector<Row> TaskView::visibleRows(vector<Todo> &todos, int depth) {
+vector<Row> getVisibleRows(vector<Todo> &todos, int depth) {
     vector<Row> rows;
     for (Todo &todo : todos) {
         rows.push_back({&todo, depth});
         if (todo.opened && todo.subtasks.size() > 0) {
-            vector<Row> sub = visibleRows(todo.subtasks, depth + 1);
+            vector<Row> sub = getVisibleRows(todo.subtasks, depth + 1);
             rows.insert(rows.end(), sub.begin(), sub.end());
         }
     }
@@ -158,6 +167,63 @@ Element TaskView::taskList(vector<Row> rows) {
     return vflow(elements);
 }
 
+bool TaskView::loadFromFile() {
+    ifstream file(filename);
+    string line;
+
+    if (!file.is_open())
+        return false;
+
+    while (getline(file, line)) {
+        if (line == "\n")
+            continue;
+        int depth = 0;
+        for (int i = 0; i < line.size(); i++) {
+            if (line[i] != '\t') {
+                depth = i + 1;
+                break;
+            }
+        }
+        if (depth == 0)
+            continue;
+
+        line = line.substr(depth - 1, line.size());
+        line = "[ ] " + line;
+        if (depth == 1) {
+            _todos.push_back({line, false, false, {}});
+        } else {
+            // walk down the last todo of each level to find the parent
+            vector<Todo> *siblings = &_todos;
+            for (int i = 0; i < depth - 1 && !siblings->empty(); i++) {
+                siblings = &siblings->back().subtasks;
+            }
+            siblings->push_back({line, false, false, {}});
+        }
+    }
+
+    return true;
+}
+
+// one line per todo, with a leading tab for each level of nesting
+static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
+    for (const Todo &todo : todos) {
+        // skip the "[ ] " prefix
+        out << string(depth, '\t') << todo.title.substr(4) << "\n";
+        writeTodos(out, todo.subtasks, depth + 1);
+    }
+}
+
+bool writeToFile(const string &filename, const vector<Todo> &todos) {
+    ofstream file(filename);
+    if (!file.is_open())
+        return false;
+
+    writeTodos(file, todos, 0);
+    file.close();
+    return !file.fail();
+}
+
 Component CreateTaskView(AppState &state) {
-    return Make<TaskView>(state.todos, state.mode, state.focusedInput);
+    return Make<TaskView>(state.todos, state.mode, state.focusedInput,
+                          state.filename);
 }

@@ -23,6 +23,7 @@ int main() {
         .today = *localtime(&now),
         .mode = Mode::Normal,
         .focusedInput = InputID::None,
+        .filename = "../data/todo.txt",
     };
 
     auto app = App::Fullscreen();
@@ -44,6 +45,7 @@ int main() {
         switch (state.mode) {
         case Mode::Normal: {
             if (event == Event::q) {
+                writeToFile(state.filename, state.todos);
                 app.Exit();
                 return true;
             }
