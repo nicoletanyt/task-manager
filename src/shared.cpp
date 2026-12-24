@@ -1,4 +1,6 @@
 #include "shared.hpp"
+#include <ctime>
+#include <ftxui/screen/terminal.hpp>
 #include <string>
 using namespace std;
 
@@ -12,3 +14,19 @@ string modeToString(Mode mode) {
         return "CONFIRM";
     }
 }
+
+void updateClock(AppState &state) {
+    time_t now = time(nullptr);
+    tm local = {};
+    localtime_r(&now, &local);
+    state.today = toDate(local);
+    state.currentMinute = local.tm_hour * 60 + local.tm_min;
+}
+
+// without the status bar and the empty line below it
+int contentHeight() { return Terminal::Size().dimy - 2; }
+
+int leftPanelWidth() { return Terminal::Size().dimx / 2; }
+
+// the timeline gets the extra row when the height is odd
+int calendarHeight() { return contentHeight() / 2; }

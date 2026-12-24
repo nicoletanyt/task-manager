@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
-#include <ftxui/screen/string.hpp>
 #include <string>
 using namespace std;
 
@@ -57,9 +56,12 @@ Element CalendarView::OnRender() {
             ? inputField("go to date", _searchInput->Render(), searchError)
             : emptyElement();
 
-    Element content =
-        vbox({grid(), separatorEmpty(), agenda(), filler(), searchElement});
-    return panel("calendar",
+    // the search is drawn on top, so that the grid doesn't move
+    Element content = dbox({
+        vbox({grid(), filler()}),
+        vbox({filler(), searchElement | clear_under}),
+    });
+    return panel("[1] calendar",
                  "◂ " + MONTH_NAMES[chosenDay.month - 1] + " " +
                      to_string(chosenDay.year) + " ▸",
                  hbox({text(" "), content | flex, text(" ")}),
@@ -144,16 +146,18 @@ Element CalendarView::dayCell(const Date &day) {
 Element CalendarView::grid() {
     int month = chosenDay.month, year = chosenDay.year;
 
-    // in the same grid as the days, so that the columns line up
-    vector<Elements> rows(1);
+    // as wide as a box, so that the columns line up with the days
+    Elements labels;
     for (const string &label : DAY_LABELS)
-        rows[0].push_back(text(label) | color(theme::MUTED) | hcenter | xflex);
+        labels.push_back(text(label) | color(theme::MUTED) | hcenter |
+                         size(WIDTH, GREATER_THAN, 4) | xflex);
 
     auto emptyCell = [] {
         return text("") | center | borderStyled(LIGHT, theme::BORDER);
     };
+    int daysBefore = getWeekday({1, month, year});
     Elements cells;
-    for (int i = 0; i < getWeekday({1, month, year}); i++)
+    for (int i = 0; i < daysBefore; i++)
         cells.push_back(emptyCell());
     for (int i = 1; i <= getDaysInMonth(month, year); i++)
         cells.push_back(dayCell({i, month, year}));
@@ -161,37 +165,21 @@ Element CalendarView::grid() {
     while (cells.size() % 7 != 0)
         cells.push_back(emptyCell());
 
+    vector<Elements> rows;
     for (size_t i = 0; i < cells.size(); i += 7)
         rows.push_back(Elements(cells.begin() + i, cells.begin() + i + 7) |
                        xflex);
-    return gridbox(rows) | xflex;
-}
 
-// what is planned for the chosen day. The count is on the first line, which is
-// still there when the rest doesn't fit.
-Element CalendarView::agenda() {
-    vector<DayEntry> entries = getDayEntries(_todos, chosenDay);
-    string day =
-        chosenDay == _today ? "Today" : formatShortDate(chosenDay, _today);
-    string count = entries.empty() ? "nothing planned"
-                                   : to_string(entries.size()) + " planned";
-
-    Elements lines;
-    for (const DayEntry &entry : entries) {
-        lines.push_back(
-            hbox({text(dateIcon(*entry.todo, entry.field, _today) + " " +
-                       dateLabel(*entry.todo, entry.field, _today)) |
-                      color(dateColor(*entry.todo, entry.field, _today)) |
-                      size(WIDTH, EQUAL, 12),
-                  text(entry.todo->title) | flex}));
-    }
-    return vbox({hbox({text(day) | bold,
-                       text(" · " + count) | color(theme::MUTED)}),
-                 vbox(lines) | yframe | yflex_shrink}) |
+    // scroll to the chosen week when the month is too tall, below the weekdays
+    int middleOfWeek = (daysBefore + chosenDay.day - 1) / 7 * 3 + 1;
+    return vbox({gridbox({labels}) | xflex,
+                 gridbox(rows) | xflex | focusPosition(0, middleOfWeek) |
+                     yframe | yflex_shrink}) |
            yflex_shrink;
 }
 
 Component CreateCalendarView(AppState &state) {
-    return Make<CalendarView>(state.todos, state.today, state.mode,
+    return Make<CalendarView>(state.todos, state.today, state.chosenDay,
+                              state.mode,
                               state.focusedInput, state.activePanel);
 };

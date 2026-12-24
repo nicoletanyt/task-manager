@@ -16,15 +16,20 @@ enum class InputID {
     StatusNote,
     TaskDates,
     CalendarSearch,
+    TimelineSession,
     None
 };
 
 // the panel that the keys are for
-enum class PanelID { Calendar, Tasks };
+enum class PanelID { Calendar, Timeline, Tasks };
 
 struct AppState {
     vector<Todo> todos;
-    tm &today;
+    // the current time, which updateClock() keeps up to date
+    Date today;
+    int currentMinute = 0; // since midnight
+    // the day that the calendar and the timeline show
+    Date chosenDay;
     Mode mode;
     InputID focusedInput;
     PanelID activePanel = PanelID::Tasks;
@@ -34,3 +39,11 @@ struct AppState {
     string filename;
     Notification notification = {};
 };
+
+void updateClock(AppState &state);
+
+// The calendar and the timeline share the left half of the screen. These follow
+// the size of the terminal.
+int contentHeight();
+int leftPanelWidth();
+int calendarHeight();

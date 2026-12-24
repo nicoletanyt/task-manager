@@ -8,6 +8,7 @@ add_executable(main src/main.cpp)
 
 target_sources(main PRIVATE
     src/calendar.cpp
+    src/timeline.cpp
     src/tasks.cpp
     src/shared.cpp
     src/notification.cpp

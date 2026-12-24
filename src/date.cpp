@@ -12,6 +12,22 @@ bool Date::operator<(const Date &other) const {
     return tie(year, month, day) < tie(other.year, other.month, other.day);
 }
 
+bool TimeRange::operator==(const TimeRange &other) const {
+    return start == other.start && end == other.end;
+}
+
+bool TimeRange::operator<(const TimeRange &other) const {
+    return tie(start, end) < tie(other.start, other.end);
+}
+
+bool Session::operator==(const Session &other) const {
+    return date == other.date && time == other.time;
+}
+
+bool Session::operator<(const Session &other) const {
+    return tie(date, time) < tie(other.date, other.time);
+}
+
 Date toDate(const tm &time) {
     return {time.tm_mday, time.tm_mon + 1, time.tm_year + 1900};
 }
@@ -76,10 +92,33 @@ string formatShortDate(const Date &date, const Date &today) {
     return DAY_LABELS[getWeekday(date)] + " " + formatted;
 }
 
-string joinDates(const vector<Date> &dates) {
+string formatTime(int minutes) {
+    char buffer[30];
+    snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes / 60, minutes % 60);
+    return buffer;
+}
+
+string formatTimeRange(const TimeRange &time) {
+    return formatTime(time.start) + "-" + formatTime(time.end);
+}
+
+string formatDuration(int minutes) {
+    string hours = minutes >= 60 ? to_string(minutes / 60) + "h" : "";
+    if (minutes % 60 == 0 && !hours.empty())
+        return hours;
+    return hours + (hours.empty() ? "" : " ") + to_string(minutes % 60) + "m";
+}
+
+string formatSession(const Session &session) {
+    string formatted = formatDate(session.date);
+    return session.time ? formatted + " " + formatTimeRange(*session.time)
+                        : formatted;
+}
+
+string joinSessions(const vector<Session> &sessions) {
     string joined;
-    for (const Date &date : dates)
-        joined += (joined.empty() ? "" : ", ") + formatDate(date);
+    for (const Session &session : sessions)
+        joined += (joined.empty() ? "" : ", ") + formatSession(session);
     return joined;
 }
 
@@ -166,4 +205,68 @@ optional<Date> parseDateInput(const string &input, const Date &today) {
         date = nextDay(date);
     }
     return nullopt;
+}
+
+// H or H:MM, up to 24:00
+static optional<int> parseTime(const string &input) {
+    size_t colon = input.find(':');
+    string hours = input.substr(0, colon);
+    string minutes = colon == string::npos ? "00" : input.substr(colon + 1);
+    auto isNumber = [](const string &part) {
+        return all_of(part.begin(), part.end(),
+                      [](unsigned char c) { return isdigit(c); });
+    };
+    if (hours.empty() || hours.size() > 2 || minutes.size() != 2 ||
+        !isNumber(hours) || !isNumber(minutes) || stoi(minutes) > 59)
+        return nullopt;
+    int total = stoi(hours) * 60 + stoi(minutes);
+    return total <= MINUTES_IN_DAY ? optional<int>(total) : nullopt;
+}
+
+optional<TimeRange> parseTimeRange(const string &input) {
+    size_t dash = input.find('-');
+    if (dash == string::npos)
+        return nullopt;
+    optional<int> start = parseTime(input.substr(0, dash));
+    optional<int> end = parseTime(input.substr(dash + 1));
+    if (!start || !end)
+        return nullopt;
+    return TimeRange{*start, *end};
+}
+
+optional<vector<Session>>
+parseSessions(const string &input,
+              const function<optional<Date>(const string &)> &parseDay,
+              const optional<Date> &defaultDay, string &error) {
+    vector<Session> sessions;
+    optional<Date> day = defaultDay;
+    // whether the last session is a date that can still get a time
+    bool isDateOnly = false;
+    for (const string &token : splitDates(input)) {
+        if (token.find_first_of(":-") == string::npos) {
+            day = parseDay(token);
+            if (!day) {
+                error = "Not a date: " + token + ". Try 30/12 or fri";
+                return nullopt;
+            }
+            sessions.push_back({*day});
+            isDateOnly = true;
+            continue;
+        }
+
+        optional<TimeRange> time = parseTimeRange(token);
+        if (!time || !day) {
+            error = "Not a time: " + token + ". Try fri 14:00-15:30";
+            return nullopt;
+        }
+        if (time->end <= time->start) {
+            error = "Has to end after it starts, by 24:00: " + token;
+            return nullopt;
+        }
+        if (isDateOnly)
+            sessions.pop_back();
+        sessions.push_back({*day, time});
+        isDateOnly = false;
+    }
+    return sessions;
 }

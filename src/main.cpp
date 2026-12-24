@@ -4,7 +4,9 @@
 #include "statusbar.hpp"
 #include "tasks.hpp"
 #include "theme.hpp"
-#include <ctime>
+#include "timeline.hpp"
+#include <chrono>
+#include <condition_variable>
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component_base.hpp>
 #include <ftxui/dom/deprecated.hpp>
@@ -13,34 +15,78 @@
 #include <ftxui/component/event.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
-#include <ftxui/screen/terminal.hpp>
+#include <mutex>
+#include <thread>
 
 using namespace std;
 using namespace ftxui;
 
+// Wakes the app up at the start of every minute, so that the current time moves
+// without any input. The thread stops when this goes out of scope.
+class ClockTicker {
+  public:
+    ClockTicker(App &app) : _thread([this, &app] { run(app); }) {}
+
+    ~ClockTicker() {
+        {
+            lock_guard<mutex> lock(_mutex);
+            _isStopped = true;
+        }
+        _stop.notify_one();
+        _thread.join();
+    }
+
+  private:
+    void run(App &app) {
+        unique_lock<mutex> lock(_mutex);
+        while (true) {
+            chrono::seconds untilNextMinute(60 - time(nullptr) % 60);
+            if (_stop.wait_for(lock, untilNextMinute,
+                               [this] { return _isStopped; }))
+                return;
+            app.PostEvent(Event::Custom);
+        }
+    }
+
+    mutex _mutex;
+    condition_variable _stop;
+    bool _isStopped = false;
+    // last, since it uses the ones above
+    thread _thread;
+};
+
 int main() {
-    time_t now;
-    time(&now);
     AppState state = {
         .todos = {},
-        .today = *localtime(&now),
         .mode = Mode::Normal,
         .focusedInput = InputID::None,
         .filename = "../data/todo.txt",
     };
+    updateClock(state);
+    state.chosenDay = state.today;
 
     auto app = App::Fullscreen();
 
     Component calendar = CreateCalendarView(state);
-    Component tasks = CreateTaskView(state);
+    shared_ptr<TaskView> tasks = CreateTaskView(state);
+    Component timeline = CreateTimelineView(state, [&](const Todo *todo) {
+        tasks->openTask(todo);
+        state.activePanel = PanelID::Tasks;
+    });
     Component notification = CreateNotificationView(state);
 
-    // two columns of the same width, whatever the size of the terminal
-    Component component =
-        Renderer(Container::Horizontal({calendar, tasks}), [&] {
+    // two columns of the same width, with two panels of the same height on the
+    // left, whatever the size of the terminal
+    Component component = Renderer(
+        Container::Horizontal(
+            {Container::Vertical({calendar, timeline}), tasks}),
+        [&] {
             return hbox({
-                calendar->Render() |
-                    size(WIDTH, EQUAL, Terminal::Size().dimx / 2),
+                vbox({
+                    calendar->Render() | size(HEIGHT, EQUAL, calendarHeight()),
+                    timeline->Render() |
+                        size(HEIGHT, EQUAL, contentHeight() - calendarHeight()),
+                }) | size(WIDTH, EQUAL, leftPanelWidth()),
                 tasks->Render() | flex,
             });
         });
@@ -52,6 +98,12 @@ int main() {
         // quits
         if (event == Event::CtrlC)
             return false;
+
+        // the time has changed. This also redraws the screen
+        if (event == Event::Custom) {
+            updateClock(state);
+            return true;
+        }
 
         // the other keys do nothing behind the help
         if (state.isHelpOpen) {
@@ -67,8 +119,15 @@ int main() {
             return true;
         }
 
-        bool isCalendarActive = state.activePanel == PanelID::Calendar;
-        Component active = isCalendarActive ? calendar : tasks;
+        // in the order that tab goes through them, and of their number keys
+        const vector<pair<PanelID, Component>> panels = {
+            {PanelID::Calendar, calendar},
+            {PanelID::Timeline, timeline},
+            {PanelID::Tasks, tasks}};
+        size_t activeIndex = 0;
+        while (panels[activeIndex].first != state.activePanel)
+            activeIndex++;
+        Component active = panels[activeIndex].second;
 
         if (event == Event::Escape) {
             // also closes the open input, if any
@@ -90,10 +149,16 @@ int main() {
         } else if (event == Event::Character("?")) {
             state.isHelpOpen = true;
         } else if (event == Event::Tab) {
+            state.activePanel = panels[(activeIndex + 1) % panels.size()].first;
+        } else if (event == Event::TabReverse) {
             state.activePanel =
-                isCalendarActive ? PanelID::Tasks : PanelID::Calendar;
+                panels[(activeIndex + panels.size() - 1) % panels.size()].first;
+        } else if (event == Event::Character("1") ||
+                   event == Event::Character("2") ||
+                   event == Event::Character("3")) {
+            state.activePanel = panels[event.character()[0] - '1'].first;
         } else if (event == Event::w) {
-            // saving is the same from both panels
+            // saving is the same from every panel
             tasks->OnEvent(event);
         } else {
             active->OnEvent(event);
@@ -112,6 +177,7 @@ int main() {
                color(theme::TEXT);
     });
 
+    ClockTicker ticker(app);
     app.Loop(component);
 
     return 0;

@@ -25,6 +25,7 @@ Element statusBar(const AppState &state) {
     bool isTyping = state.mode == Mode::Insert;
     bool isConfirming = state.mode == Mode::Confirm;
     bool isCalendar = state.activePanel == PanelID::Calendar;
+    bool isTimeline = state.activePanel == PanelID::Timeline;
 
     // the most important ones first
     vector<KeyHint> hints, fixedHints;
@@ -38,6 +39,9 @@ Element statusBar(const AppState &state) {
                  {"H/L", "month"},
                  {"t", "today"},
                  {"g", "go to date"}};
+    } else if (isTimeline) {
+        hints = {{"j/k", "session"}, {"h/l", "day"},    {"t", "today"},
+                 {"enter", "open"},  {"e", "edit"}, {"d", "remove"}};
     } else {
         hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
@@ -49,7 +53,9 @@ Element statusBar(const AppState &state) {
                                    {"enter", "fold"}});
     }
     if (state.mode == Mode::Normal) {
-        fixedHints = {{"tab", isCalendar ? "tasks" : "calendar"},
+        fixedHints = {{"tab", isCalendar   ? "timeline"
+                              : isTimeline ? "tasks"
+                                           : "calendar"},
                       {"?", "keys"},
                       {"q", "quit"}};
     }
@@ -101,9 +107,15 @@ Element keyHelp() {
                                        {"enter", "fold or unfold"},
                                        {"]", "open the details"},
                                        {"[", "go back"}});
+    Element timeline = keyGroup("Timeline", {{"j/k", "change session"},
+                                             {"h/l", "change day"},
+                                             {"t", "go to today"},
+                                             {"enter", "open the task"},
+                                             {"e", "edit the session"},
+                                             {"d", "remove the session"}});
     Element rest = vbox({
         keyGroup("Dates",
-                 {{"A", "assigned dates", icons::ASSIGNED, theme::ASSIGNED},
+                 {{"A", "assigned dates and times", icons::ASSIGNED, theme::ASSIGNED},
                   {"T", "target date", icons::TARGET, theme::TARGET},
                   {"D", "due date", icons::DUE, theme::DUE}}),
         separatorEmpty(),
@@ -114,12 +126,13 @@ Element keyHelp() {
                               {"g", "go to a date"}}),
         separatorEmpty(),
         keyGroup("App", {{"tab", "change panel"},
+                         {"1/2/3", "go to a panel"},
                          {"w", "save"},
                          {"q", "save and quit"},
                          {"?", "close this"}}),
     });
     return panel("keys", "esc to close",
-                 hbox({text("  "), tasks, text("    "), rest, text("  ")}),
+                 hbox({text("  "), vbox({tasks, separatorEmpty(), timeline}), text("    "), rest, text("  ")}),
                  theme::ACCENT) |
            clear_under;
 }

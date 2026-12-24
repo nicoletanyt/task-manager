@@ -12,9 +12,10 @@ using namespace ftxui;
 
 class CalendarView : public ftxui::ComponentBase {
   public:
-    CalendarView(const vector<Todo> &todos, const tm &today, Mode &mode,
+    CalendarView(const vector<Todo> &todos, const Date &today,
+                 Date &chosenDay, Mode &mode,
                  InputID &focusedInput, const PanelID &activePanel)
-        : _todos(todos), _today(toDate(today)), chosenDay(_today), _mode(mode),
+        : _todos(todos), _today(today), chosenDay(chosenDay), _mode(mode),
           _focusedInput(focusedInput), _activePanel(activePanel) {
         InputOption searchOption = inputOption([this]() { goToDate(); });
         searchOption.on_change = [this]() { searchError = ""; };
@@ -29,9 +30,10 @@ class CalendarView : public ftxui::ComponentBase {
 
   private:
     const vector<Todo> &_todos;
-    const Date _today;
-    // the day that the agenda is for. Its month is the one that is shown
-    Date chosenDay;
+    const Date &_today;
+    // the selected day, which the timeline shows too. Its month is the one that
+    // is shown
+    Date &chosenDay;
     Mode &_mode;
     InputID &_focusedInput;
     const PanelID &_activePanel;
@@ -46,7 +48,6 @@ class CalendarView : public ftxui::ComponentBase {
 
     Element dayCell(const Date &day);
     Element grid();
-    Element agenda();
 };
 
 Component CreateCalendarView(AppState &state);

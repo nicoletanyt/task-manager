@@ -29,6 +29,9 @@ inline const Color DUE = Color::RGB(0xff, 0xa0, 0x66);
 
 // fills, and the text on top of ACCENT
 inline const Color SELECTION = Color::RGB(0x2d, 0x4f, 0x67);
+// blocks in the timeline
+inline const Color BLOCK = Color::RGB(0x28, 0x27, 0x27);
+inline const Color BLOCK_ALTERNATE = Color::RGB(0x39, 0x38, 0x36);
 inline const Color ON_ACCENT = Color::RGB(0x18, 0x16, 0x16);
 } // namespace theme
 

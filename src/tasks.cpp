@@ -25,7 +25,7 @@ static string statusPrefix(TaskStatus status) {
     }
 }
 
-static Element statusIcon(TaskStatus status) {
+Element statusIcon(TaskStatus status) {
     switch (status) {
     case TaskStatus::Doing:
         return text("◐ ") | color(theme::DOING);
@@ -91,27 +91,36 @@ string dateFieldIcon(DateField field) {
     }
 }
 
-vector<Date> getDates(const Todo &todo, DateField field) {
+vector<Session> getSessions(const Todo &todo, DateField field) {
     if (field == DateField::Assigned)
-        return todo.assignedDates;
+        return todo.sessions;
     const optional<Date> &date =
         field == DateField::Target ? todo.targetDate : todo.dueDate;
-    return date ? vector<Date>{*date} : vector<Date>{};
+    return date ? vector<Session>{{*date}} : vector<Session>{};
 }
 
-bool setDates(Todo &todo, DateField field, vector<Date> dates) {
-    sort(dates.begin(), dates.end());
+vector<Date> getDates(const Todo &todo, DateField field) {
+    vector<Date> dates;
+    for (const Session &session : getSessions(todo, field))
+        dates.push_back(session.date);
+    // the sessions are in order already
     dates.erase(unique(dates.begin(), dates.end()), dates.end());
+    return dates;
+}
+
+bool setSessions(Todo &todo, DateField field, vector<Session> sessions) {
+    sort(sessions.begin(), sessions.end());
+    sessions.erase(unique(sessions.begin(), sessions.end()), sessions.end());
 
     if (field == DateField::Assigned) {
-        todo.assignedDates = dates;
+        todo.sessions = sessions;
         return true;
     }
-    if (dates.size() > 1)
+    if (sessions.size() > 1 || (!sessions.empty() && sessions[0].time))
         return false;
     optional<Date> &date =
         field == DateField::Target ? todo.targetDate : todo.dueDate;
-    date = dates.empty() ? nullopt : optional<Date>(dates[0]);
+    date = sessions.empty() ? nullopt : optional<Date>(sessions[0].date);
     return true;
 }
 
@@ -123,10 +132,11 @@ static string datePrefix(DateField field) {
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
                    const PanelID &activePanel, bool &isDetailOpen,
                    string filename,
-                   Notification &notification, const tm &today)
+                   Notification &notification, const Date &today,
+                   const Date &chosenDay)
     : _todos(todos), _mode(mode), _focusedInput(focusedInput),
       _activePanel(activePanel), _isDetailOpen(isDetailOpen), filename(filename), _notification(notification),
-      _today(toDate(today)) {
+      _today(today), _chosenDay(chosenDay) {
     _input = Input(&newTodo, "What needs doing?",
                    inputOption([this]() { createNewTodo(); }));
 
@@ -145,7 +155,7 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
     datesOption.cursor_position = &_datesCursor;
     datesOption.on_change = [this]() { _datesError = ""; };
     _datesInput =
-        Input(&editedDates, "DD/MM/YYYY, DD/MM or weekday", datesOption);
+        Input(&editedDates, &_datesPlaceholder, datesOption);
 
     // a container is needed for any of them to take the focus, not just the
     // first one. Without the focus, an input doesn't show its cursor.
@@ -214,7 +224,7 @@ Element TaskView::OnRender() {
     int done = 0, total = 0;
     countTodos(_todos, done, total);
     Element view = panel(
-        isDetailView ? "task details" : "tasks",
+        isDetailView ? "[3] task details" : "[3] tasks",
         to_string(done) + "/" + to_string(total) + " done",
         hbox({text(" "), content | flex, text(" ")}),
         _activePanel == PanelID::Tasks ? theme::ACCENT : theme::BORDER);
@@ -452,7 +462,10 @@ void TaskView::startEditingDates(DateField field) {
     Todo *todo = selectedTodo();
     if (todo == nullptr)
         return;
-    editedDates = joinDates(getDates(*todo, field));
+    editedDates = joinSessions(getSessions(*todo, field));
+    _datesPlaceholder = field == DateField::Assigned
+                            ? "30/12 14:00-15:30, fri 9-10, 02/01"
+                            : "DD/MM/YYYY, DD/MM or weekday";
     _datesCursor = editedDates.size();
     _datesError = "";
     _editingDates = field;
@@ -464,20 +477,16 @@ void TaskView::startEditingDates(DateField field) {
 void TaskView::saveDates() {
     Todo *todo = selectedTodo();
     if (todo != nullptr && _editingDates) {
-        vector<Date> dates;
-        for (const string &token : splitDates(editedDates)) {
-            optional<Date> date = parseDateInput(token, _today);
-            // keep the input open, so that it can be corrected
-            if (!date) {
-                _datesError =
-                    "Not a date: " + token + ". Try 30/12 or fri";
-                return;
-            }
-            dates.push_back(*date);
-        }
-        if (!setDates(*todo, *_editingDates, dates)) {
+        optional<vector<Session>> sessions = parseSessions(
+            editedDates,
+            [&](const string &day) { return parseDateInput(day, _today); },
+            _chosenDay, _datesError);
+        // keep the input open, so that it can be corrected
+        if (!sessions)
+            return;
+        if (!setSessions(*todo, *_editingDates, *sessions)) {
             _datesError = "Only one " + dateFieldLabel(*_editingDates) +
-                          " date is allowed";
+                          " date is allowed, without a time";
             return;
         }
     }
@@ -507,6 +516,23 @@ void TaskView::openDetails() {
     _detailViews.push_back({path, selectedIndex});
     _isDetailOpen = true;
     selectedIndex = 0;
+}
+
+void TaskView::openTask(const Todo *todo) {
+    vector<int> path;
+    if (!findPath(_todos, todo, path))
+        return;
+    _detailViews = {{path, 0}};
+    _isDetailOpen = true;
+    selectedIndex = 0;
+
+    // going back selects it in the list, or the parent that it is folded in
+    vector<Todo *> chain = openTodoChain();
+    vector<Row> rows = getVisibleRows(_todos, 1);
+    for (size_t i = 0; i < rows.size(); i++) {
+        if (find(chain.begin(), chain.end(), rows[i].todo) != chain.end())
+            _detailViews.back().previousIndex = i;
+    }
 }
 
 void TaskView::closeDetails() {
@@ -585,14 +611,19 @@ string dateIcon(const Todo &todo, DateField field, const Date &today) {
                                          : dateFieldIcon(field);
 }
 
-// one element per date, so that they can wrap
+// one element per date and per time, so that they can wrap
 Elements TaskView::dateElements(const Todo &todo, DateField field) {
     Elements elements;
-    vector<Date> dates = getDates(todo, field);
-    for (size_t i = 0; i < dates.size(); i++) {
-        string end = i + 1 < dates.size() ? ", " : "  ";
-        elements.push_back(text(formatShortDate(dates[i], _today) + end) |
-                           color(dateColor(todo, field, _today)));
+    vector<Session> sessions = getSessions(todo, field);
+    for (size_t i = 0; i < sessions.size(); i++) {
+        Color dateTextColor = dateColor(todo, field, _today);
+        string last = formatShortDate(sessions[i].date, _today);
+        if (sessions[i].time) {
+            elements.push_back(text(last + " ") | color(dateTextColor));
+            last = formatTimeRange(*sessions[i].time);
+        }
+        string end = i + 1 < sessions.size() ? ", " : "  ";
+        elements.push_back(text(last + end) | color(dateTextColor));
     }
     return elements;
 }
@@ -611,17 +642,21 @@ Element TaskView::taskSummary(const Todo &todo) {
 
     for (DateField field :
          {DateField::Due, DateField::Target, DateField::Assigned}) {
-        vector<Date> dates = getDates(todo, field);
-        if (dates.empty())
+        vector<Session> sessions = getSessions(todo, field);
+        if (sessions.empty())
             continue;
         // the next day it is assigned to, or the last one when all have passed
-        auto next = find_if(dates.begin(), dates.end(),
-                            [&](const Date &date) { return !(date < _today); });
-        string date = formatShortDate(next == dates.end() ? dates.back() : *next,
-                                      _today);
+        auto next = find_if(
+            sessions.begin(), sessions.end(),
+            [&](const Session &session) { return !(session.date < _today); });
+        const Session &shown =
+            next == sessions.end() ? sessions.back() : *next;
+        string date = formatShortDate(shown.date, _today);
         // leave out the weekday to make room for the title
         if (Terminal::Size().dimx < 110)
             date = date.substr(date.find(' ') + 1);
+        else if (shown.time)
+            date += " " + formatTime(shown.time->start);
         elements.push_back(
             text("  " + dateIcon(todo, field, _today) + " " + date) |
             color(dateColor(todo, field, _today)));
@@ -764,14 +799,11 @@ static bool loadDates(Todo &todo, const string &line) {
         if (line.rfind(prefix, 0) != 0)
             continue;
 
-        vector<Date> dates;
-        for (const string &token : splitDates(line.substr(prefix.size()))) {
-            optional<Date> date = parseDate(token);
-            if (!date)
-                return false;
-            dates.push_back(*date);
-        }
-        return !dates.empty() && setDates(todo, field, dates);
+        string error;
+        optional<vector<Session>> sessions = parseSessions(
+            line.substr(prefix.size()), parseDate, nullopt, error);
+        return sessions && !sessions->empty() &&
+               setSessions(todo, field, *sessions);
     }
     return false;
 }
@@ -843,10 +875,10 @@ static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
         if (!todo.statusNote.empty())
             out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
         for (DateField field : ALL_DATE_FIELDS) {
-            vector<Date> dates = getDates(todo, field);
-            if (!dates.empty())
+            vector<Session> sessions = getSessions(todo, field);
+            if (!sessions.empty())
                 out << string(depth + 1, '\t') << datePrefix(field)
-                    << joinDates(dates) << "\n";
+                    << joinSessions(sessions) << "\n";
         }
         writeTodos(out, todo.subtasks, depth + 1);
     }
@@ -862,7 +894,8 @@ bool writeToFile(const string &filename, const vector<Todo> &todos) {
     return !file.fail();
 }
 
-Component CreateTaskView(AppState &state) {
+shared_ptr<TaskView> CreateTaskView(AppState &state) {
     return Make<TaskView>(state.todos, state.mode, state.focusedInput,
-                          state.activePanel, state.isDetailOpen, state.filename, state.notification, state.today);
+                          state.activePanel, state.isDetailOpen, state.filename, state.notification, state.today,
+                          state.chosenDay);
 }

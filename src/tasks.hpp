@@ -31,8 +31,8 @@ struct Todo {
     std::string statusNote = "";
     bool opened = false;
     std::vector<Todo> subtasks = {};
-    // days planned for working on it, in order and without duplicates
-    std::vector<Date> assignedDates = {};
+    // when to work on it, in order and without duplicates
+    std::vector<Session> sessions = {};
     // personal deadline, ideally before the due date
     std::optional<Date> targetDate = std::nullopt;
     std::optional<Date> dueDate = std::nullopt;
@@ -54,9 +54,12 @@ struct DetailView {
 class TaskView : public ftxui::ComponentBase {
   public:
     TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-             const PanelID &activePanel, bool &isDetailOpen, string filename, Notification &notification, const tm &today);
+             const PanelID &activePanel, bool &isDetailOpen, string filename, Notification &notification, const Date &today,
+             const Date &chosenDay);
     Element OnRender() override;
     bool OnEvent(Event event) override;
+    // opens any todo in the detail view, even when its parents are folded
+    void openTask(const Todo *todo);
 
     vector<Todo> &_todos;
 
@@ -65,6 +68,7 @@ class TaskView : public ftxui::ComponentBase {
            editedDates = "";
     // why the edited dates can't be saved, or empty
     string _datesError = "";
+    string _datesPlaceholder = "";
     bool _isNewTodo = false;
     bool _isNewSubtask = false;
     bool _isEditingNote = false;
@@ -80,7 +84,9 @@ class TaskView : public ftxui::ComponentBase {
     vector<DetailView> _detailViews;
     string filename;
     Notification &_notification;
-    const Date _today;
+    const Date &_today;
+    // for times that are entered without a date
+    const Date &_chosenDay;
 
     Component _input, _subtaskInput, _noteInput, _titleInput, _datesInput;
 
@@ -123,12 +129,16 @@ bool isOverdue(const Todo &todo, DateField field, const Date &today);
 string dateLabel(const Todo &todo, DateField field, const Date &today);
 Color dateColor(const Todo &todo, DateField field, const Date &today);
 string dateIcon(const Todo &todo, DateField field, const Date &today);
+// Only assigned dates can have times, and more than one session
+vector<Session> getSessions(const Todo &todo, DateField field);
+// the days of the sessions, without duplicates
 vector<Date> getDates(const Todo &todo, DateField field);
-// replaces the dates of a field, where no dates clears it. Returns false if the
-// field can't hold that many.
-bool setDates(Todo &todo, DateField field, vector<Date> dates);
+// replaces the sessions of a field, where none clears it. Returns false if the
+// field can't hold them.
+bool setSessions(Todo &todo, DateField field, vector<Session> sessions);
+Element statusIcon(TaskStatus status);
 
-Component CreateTaskView(AppState &state);
+shared_ptr<TaskView> CreateTaskView(AppState &state);
 
 bool writeToFile(const string &filename, const vector<Todo> &todos);
 vector<Row> getVisibleRows(vector<Todo> &todos, int depth);
