@@ -114,6 +114,23 @@ On a `selection` fill, all text uses `text`; the other colours are too faint the
 
 The file format keeps `[ ]`, `[~]` and `[x]`.
 
+### Icons
+
+Nerd Font icons for dates and notes only, in the colours above.
+
+| Meaning | Icon | Code |
+|---|---|---|
+| Assigned |  | `U+F073` |
+| Target |  | `U+F140` |
+| Due |  | `U+F024` |
+| Overdue |  | `U+F071` |
+| Note |  | `U+F249` |
+
+- The task list shows the icon instead of the word. The detail view, agenda and help show both.
+- Calendar days keep their dots, because the boxes are too narrow for icons.
+- No icons on panel titles, input labels, notifications or the status bar, which already have words.
+- No emoji: they take two columns and ignore the app's colours.
+
 ### Inputs
 
 One shared input for every field, modelled on Claude Code's prompt: a rule above and below, open sides and a `❯` prompt. The label sits in the top rule. There is no background fill.

@@ -80,6 +80,17 @@ Color dateFieldColor(DateField field) {
     }
 }
 
+string dateFieldIcon(DateField field) {
+    switch (field) {
+    case DateField::Assigned:
+        return icons::ASSIGNED;
+    case DateField::Target:
+        return icons::TARGET;
+    default:
+        return icons::DUE;
+    }
+}
+
 vector<Date> getDates(const Todo &todo, DateField field) {
     if (field == DateField::Assigned)
         return todo.assignedDates;
@@ -529,6 +540,11 @@ Color dateColor(const Todo &todo, DateField field, const Date &today) {
     return isOverdue(todo, field, today) ? theme::ERROR : dateFieldColor(field);
 }
 
+string dateIcon(const Todo &todo, DateField field, const Date &today) {
+    return isOverdue(todo, field, today) ? icons::OVERDUE
+                                         : dateFieldIcon(field);
+}
+
 // one element per date, so that they can wrap
 Elements TaskView::dateElements(const Todo &todo, DateField field) {
     Elements elements;
@@ -542,7 +558,8 @@ Elements TaskView::dateElements(const Todo &todo, DateField field) {
 }
 
 // shown at the end of a row: the progress of its subtasks, and only its most
-// important date. The detail view has all of them.
+// important date, with an icon to save space. The detail view has all of them,
+// and says what each one is.
 Element TaskView::taskSummary(const Todo &todo) {
     Elements elements;
     if (!todo.subtasks.empty())
@@ -566,7 +583,7 @@ Element TaskView::taskSummary(const Todo &todo) {
         if (Terminal::Size().dimx < 110)
             date = date.substr(date.find(' ') + 1);
         elements.push_back(
-            text("  " + dateLabel(todo, field, _today) + " " + date) |
+            text("  " + dateIcon(todo, field, _today) + " " + date) |
             color(dateColor(todo, field, _today)));
         break;
     }
@@ -584,9 +601,10 @@ Element TaskView::breadcrumbs() {
 
 // everything about the open todo, except for its subtasks
 Element TaskView::taskDetails(const Todo &todo) {
-    auto detail = [](const string &label, Element value,
-                     Color labelColor = theme::MUTED) {
-        return hbox({text(label) | color(labelColor) | size(WIDTH, EQUAL, 10),
+    auto detail = [](const string &icon, const string &label, Element value,
+                     Color iconColor, Color labelColor = theme::MUTED) {
+        return hbox({text(icon + " ") | color(iconColor),
+                     text(label) | color(labelColor) | size(WIDTH, EQUAL, 10),
                      value | flex});
     };
     // a new element each time, since one can only be drawn in one place
@@ -602,8 +620,10 @@ Element TaskView::taskDetails(const Todo &todo) {
 
     for (DateField field : ALL_DATE_FIELDS) {
         Elements dates = dateElements(todo, field);
-        elements.push_back(detail(dateLabel(todo, field, _today),
+        elements.push_back(detail(dateIcon(todo, field, _today),
+                                  dateLabel(todo, field, _today),
                                   dates.empty() ? none() : hflow(dates),
+                                  dateColor(todo, field, _today),
                                   isOverdue(todo, field, _today)
                                       ? theme::ERROR
                                       : theme::MUTED));
@@ -611,9 +631,11 @@ Element TaskView::taskDetails(const Todo &todo) {
 
     if (!isDone) {
         // same as in the list, the note is hidden while the todo is done
-        elements.push_back(detail("note", todo.statusNote.empty()
-                                              ? none()
-                                              : paragraph(todo.statusNote)));
+        elements.push_back(detail(icons::NOTE, "note",
+                                  todo.statusNote.empty()
+                                      ? none()
+                                      : paragraph(todo.statusNote),
+                                  theme::MUTED));
     }
     return vbox(elements);
 }
@@ -644,8 +666,9 @@ Element TaskView::taskItem(const Row &row, bool isSelected) {
     if (!isDone && !todo.statusNote.empty()) {
         // lines up with the title, past the arrow and the status
         lines.push_back(
-            hbox({text(indentation + string(4, ' ')),
-                  paragraph(todo.statusNote) | color(theme::MUTED) | flex}));
+            hbox({text(indentation + string(4, ' ') + icons::NOTE + " "),
+                  paragraph(todo.statusNote) | flex}) |
+            color(theme::MUTED));
     }
     return vbox(lines);
 }

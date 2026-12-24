@@ -6,6 +6,9 @@
 struct KeyHint {
     string key;
     string action;
+    // only shown in the help, to explain what the icon means
+    string icon = "";
+    Color iconColor = theme::MUTED;
 };
 
 static Element drawHint(const KeyHint &hint) {
@@ -66,9 +69,12 @@ Element statusBar(const AppState &state) {
 static Element keyGroup(const string &title, const vector<KeyHint> &hints) {
     Elements lines = {text(title) | bold};
     for (const KeyHint &hint : hints) {
-        lines.push_back(hbox({text(hint.key) | color(theme::KEY) |
-                                  size(WIDTH, EQUAL, 7),
-                              text(hint.action) | color(theme::MUTED)}));
+        lines.push_back(hbox(
+            {text(hint.key) | color(theme::KEY) | size(WIDTH, EQUAL, 7),
+             text(hint.action) | color(theme::MUTED),
+             // after the text, so that the text lines up
+             text(hint.icon.empty() ? "" : " " + hint.icon) |
+                 color(hint.iconColor)}));
     }
     return vbox(lines);
 }
@@ -78,16 +84,17 @@ Element keyHelp() {
                                        {"a", "add a task"},
                                        {"i", "add a subtask"},
                                        {"e", "edit the title"},
-                                       {"n", "edit the note"},
+                                       {"n", "edit the note", icons::NOTE},
                                        {"x", "change the status"},
                                        {"d", "delete"},
                                        {"space", "fold or unfold"},
                                        {"]", "open the details"},
                                        {"[", "go back"}});
     Element rest = vbox({
-        keyGroup("Dates", {{"A", "assigned dates"},
-                           {"T", "target date"},
-                           {"D", "due date"}}),
+        keyGroup("Dates",
+                 {{"A", "assigned dates", icons::ASSIGNED, theme::ASSIGNED},
+                  {"T", "target date", icons::TARGET, theme::TARGET},
+                  {"D", "due date", icons::DUE, theme::DUE}}),
         separatorEmpty(),
         keyGroup("Calendar", {{"h/l", "change month"},
                               {"t", "go to today"},

@@ -114,10 +114,12 @@ class TaskView : public ftxui::ComponentBase {
 
 string dateFieldLabel(DateField field);
 Color dateFieldColor(DateField field);
+string dateFieldIcon(DateField field);
 // the same as above, except for a due date that has passed
 bool isOverdue(const Todo &todo, DateField field, const Date &today);
 string dateLabel(const Todo &todo, DateField field, const Date &today);
 Color dateColor(const Todo &todo, DateField field, const Date &today);
+string dateIcon(const Todo &todo, DateField field, const Date &today);
 vector<Date> getDates(const Todo &todo, DateField field);
 // replaces the dates of a field, where no dates clears it. Returns false if the
 // field can't hold that many.

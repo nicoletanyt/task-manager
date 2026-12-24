@@ -32,6 +32,15 @@ inline const Color SELECTION = Color::RGB(0x2d, 0x4f, 0x67);
 inline const Color ON_ACCENT = Color::RGB(0x18, 0x16, 0x16);
 } // namespace theme
 
+// From Nerd Fonts, one column wide each
+namespace icons {
+inline const string ASSIGNED = "\uf073"; // calendar
+inline const string TARGET = "\uf140";   // bullseye
+inline const string DUE = "\uf024";      // flag
+inline const string OVERDUE = "\uf071";  // warning
+inline const string NOTE = "\uf249";     // sticky note
+} // namespace icons
+
 // A rounded frame with the title on the left of its top border, and optional
 // info on the right. Doesn't add any padding around the content.
 Element panel(const string &title, const string &info, Element content,

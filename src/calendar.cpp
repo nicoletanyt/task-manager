@@ -169,9 +169,10 @@ Element CalendarView::agenda() {
     Elements lines;
     for (const DayEntry &entry : entries) {
         lines.push_back(
-            hbox({text(dateLabel(*entry.todo, entry.field, _today)) |
+            hbox({text(dateIcon(*entry.todo, entry.field, _today) + " " +
+                       dateLabel(*entry.todo, entry.field, _today)) |
                       color(dateColor(*entry.todo, entry.field, _today)) |
-                      size(WIDTH, EQUAL, 10),
+                      size(WIDTH, EQUAL, 12),
                   text(entry.todo->title) | flex}));
     }
     return vbox({hbox({text(day) | bold,
