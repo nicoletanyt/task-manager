@@ -8,5 +8,7 @@ string modeToString(Mode mode) {
         return "NORMAL";
     case Mode::Insert:
         return "INSERT";
+    case Mode::Confirm:
+        return "CONFIRM";
     }
 }

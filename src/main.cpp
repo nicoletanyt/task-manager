@@ -61,6 +61,12 @@ int main() {
             return true;
         }
 
+        // only tasks ask for confirmation, and it has to be answered first
+        if (state.mode == Mode::Confirm) {
+            tasks->OnEvent(event);
+            return true;
+        }
+
         bool isCalendarActive = state.activePanel == PanelID::Calendar;
         Component active = isCalendarActive ? calendar : tasks;
 

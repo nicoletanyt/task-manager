@@ -23,11 +23,14 @@ static int hintWidth(const KeyHint &hint) {
 
 Element statusBar(const AppState &state) {
     bool isTyping = state.mode == Mode::Insert;
+    bool isConfirming = state.mode == Mode::Confirm;
     bool isCalendar = state.activePanel == PanelID::Calendar;
 
     // the most important ones first
     vector<KeyHint> hints, fixedHints;
-    if (isTyping) {
+    if (isConfirming) {
+        hints = {{"y", "delete"}, {"n", "cancel"}};
+    } else if (isTyping) {
         hints = {{"enter", isCalendar ? "go" : "save"}, {"esc", "cancel"}};
     } else if (isCalendar) {
         hints = {{"h/l", "day"},
@@ -45,7 +48,7 @@ Element statusBar(const AppState &state) {
                                    {"d", "delete"},
                                    {"enter", "fold"}});
     }
-    if (!isTyping) {
+    if (state.mode == Mode::Normal) {
         fixedHints = {{"tab", isCalendar ? "tasks" : "calendar"},
                       {"?", "keys"},
                       {"q", "quit"}};

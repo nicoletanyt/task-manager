@@ -85,6 +85,7 @@ class TaskView : public ftxui::ComponentBase {
     Component _input, _subtaskInput, _noteInput, _titleInput, _datesInput;
 
     Element openInput();
+    Element deleteConfirmation(const Todo &todo);
     Element taskList(const vector<Row> &rows);
     Elements dateElements(const Todo &todo, DateField field);
     Element taskSummary(const Todo &todo);

@@ -176,6 +176,28 @@ Element TaskView::openInput() {
     return nullptr;
 }
 
+// asks before deleting, since the subtasks are deleted too
+Element TaskView::deleteConfirmation(const Todo &todo) {
+    int done = 0, total = 0;
+    countTodos(todo.subtasks, done, total);
+
+    Elements lines = {paragraph(todo.title) | bold};
+    if (total > 0)
+        lines.push_back(text("and its " + to_string(total) +
+                             (total == 1 ? " subtask" : " subtasks")) |
+                        color(theme::MUTED));
+    lines.push_back(separatorEmpty());
+    lines.push_back(hbox({text("y") | color(theme::KEY), text(" yes   "),
+                          text("n") | color(theme::KEY), text(" no")}) |
+                    color(theme::MUTED));
+
+    return panel("delete task?", "",
+                 hbox({text(" "), vbox(lines) | flex, text(" ")}),
+                 theme::ERROR) |
+           size(WIDTH, GREATER_THAN, 24) | size(WIDTH, LESS_THAN, 50) |
+           clear_under;
+}
+
 Element TaskView::OnRender() {
     bool isDetailView = !_detailViews.empty();
 
@@ -191,11 +213,16 @@ Element TaskView::OnRender() {
 
     int done = 0, total = 0;
     countTodos(_todos, done, total);
-    return panel(isDetailView ? "task details" : "tasks",
-                 to_string(done) + "/" + to_string(total) + " done",
-                 hbox({text(" "), content | flex, text(" ")}),
-                 _activePanel == PanelID::Tasks ? theme::ACCENT
-                                                : theme::BORDER);
+    Element view = panel(
+        isDetailView ? "task details" : "tasks",
+        to_string(done) + "/" + to_string(total) + " done",
+        hbox({text(" "), content | flex, text(" ")}),
+        _activePanel == PanelID::Tasks ? theme::ACCENT : theme::BORDER);
+
+    Todo *todo = selectedTodo();
+    if (_mode != Mode::Confirm || todo == nullptr)
+        return view;
+    return dbox({view, deleteConfirmation(*todo) | center});
 }
 
 bool TaskView::OnEvent(Event event) {
@@ -251,7 +278,8 @@ bool TaskView::OnEvent(Event event) {
             startEditingTitle();
             return true;
         } else if (event == Event::d) {
-            deleteTodo();
+            if (selectedTodo() != nullptr)
+                _mode = Mode::Confirm;
             return true;
         } else if (event == Event::A) {
             startEditingDates(DateField::Assigned);
@@ -271,6 +299,16 @@ bool TaskView::OnEvent(Event event) {
             return true;
         }
         return false;
+    }
+    case Mode::Confirm: {
+        if (event == Event::y) {
+            deleteTodo();
+            _mode = Mode::Normal;
+        } else if (event == Event::n || event == Event::Escape) {
+            _mode = Mode::Normal;
+        }
+        // the other keys do nothing until it is answered
+        return true;
     }
     case Mode::Insert: {
         if (event == Event::Escape) {

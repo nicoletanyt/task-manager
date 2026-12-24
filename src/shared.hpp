@@ -5,7 +5,8 @@
 #include <vector>
 using namespace std;
 
-enum class Mode { Normal, Insert };
+// Confirm is while waiting for a yes or no
+enum class Mode { Normal, Insert, Confirm };
 string modeToString(Mode mode);
 
 enum class InputID {
