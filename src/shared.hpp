@@ -1,4 +1,5 @@
 #pragma once
+#include "notification.hpp"
 #include "tasks.hpp"
 #include <ftxui/component/component_options.hpp>
 #include <functional>
@@ -17,6 +18,7 @@ struct AppState {
     Mode mode;
     InputID focusedInput;
     string filename;
+    Notification notification = {};
 };
 
 function<Element(InputState)> inputFocusStyle(Mode &mode, InputID &focused,

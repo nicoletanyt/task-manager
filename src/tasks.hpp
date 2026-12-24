@@ -13,6 +13,7 @@ using namespace std;
 enum class Mode;
 enum class InputID;
 struct AppState;
+struct Notification;
 
 enum class TaskStatus { Todo, Doing, Done };
 
@@ -33,7 +34,7 @@ struct Row {
 class TaskView : public ftxui::ComponentBase {
   public:
     TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-             string filename);
+             string filename, Notification &notification);
     Element OnRender() override;
     bool OnEvent(Event event) override;
 
@@ -49,6 +50,7 @@ class TaskView : public ftxui::ComponentBase {
     InputID &_focusedInput;
     int selectedIndex = 0;
     string filename;
+    Notification &_notification;
 
     Component _input, _subtaskInput, _noteInput;
 

@@ -1,7 +1,11 @@
-eat
-dlsknf
-	sdf
-sleep
-	asjdn
-asdjknsd
-asdf
+[ ] eat
+[~] dlsknf
+	> daf
+	[~] sdf
+		> ok this is fine
+	[ ] sfj
+	[ ] askdaskd
+[ ] sleep
+	[ ] asjdn
+[ ] asdjknsd
+[ ] asdf

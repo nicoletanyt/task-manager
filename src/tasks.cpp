@@ -25,9 +25,9 @@ static string statusPrefix(TaskStatus status) {
 }
 
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-                   string filename)
+                   string filename, Notification &notification)
     : _todos(todos), _mode(mode), _focusedInput(focusedInput),
-      filename(filename) {
+      filename(filename), _notification(notification) {
     InputOption newTaskStyle = InputOption::Spacious();
     newTaskStyle.multiline = false;
     newTaskStyle.on_enter = [this]() { createNewTodo(); };
@@ -56,7 +56,11 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
     Add(_noteInput);
 
     // load todos
-    bool success = loadFromFile();
+    if (loadFromFile())
+        _notification.show(NotificationType::Success, "Todos loaded");
+    else
+        _notification.show(NotificationType::Error,
+                           "Could not load " + this->filename);
 };
 
 Element TaskView::OnRender() {
@@ -109,7 +113,11 @@ bool TaskView::OnEvent(Event event) {
             startEditingNote();
             return true;
         } else if (event == Event::w) {
-            bool success = writeToFile(filename, _todos);
+            if (writeToFile(filename, _todos))
+                _notification.show(NotificationType::Success, "Todos saved");
+            else
+                _notification.show(NotificationType::Error,
+                                   "Could not save to " + filename);
             return true;
         }
         return false;
@@ -332,5 +340,5 @@ bool writeToFile(const string &filename, const vector<Todo> &todos) {
 
 Component CreateTaskView(AppState &state) {
     return Make<TaskView>(state.todos, state.mode, state.focusedInput,
-                          state.filename);
+                          state.filename, state.notification);
 }

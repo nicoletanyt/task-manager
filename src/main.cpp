@@ -1,4 +1,5 @@
 #include "calendar.hpp"
+#include "notification.hpp"
 #include "shared.hpp"
 #include "tasks.hpp"
 #include <ctime>
@@ -32,6 +33,7 @@ int main() {
 
     Component calendar = CreateCalendarView(state);
     Component tasks = CreateTaskView(state);
+    Component notification = CreateNotificationView(state);
 
     Component component = ResizableSplit({
         .main = tasks,
@@ -45,10 +47,17 @@ int main() {
         switch (state.mode) {
         case Mode::Normal: {
             if (event == Event::q) {
-                writeToFile(state.filename, state.todos);
-                app.Exit();
+                // stay open if saving fails, so that nothing is lost silently
+                if (writeToFile(state.filename, state.todos))
+                    app.Exit();
+                else
+                    state.notification.show(
+                        NotificationType::Error,
+                        "Could not save. Ctrl+C quits without saving");
                 return true;
             }
+            if (event == Event::Escape)
+                state.notification.dismiss();
             break;
         }
         case Mode::Insert: {
@@ -60,6 +69,11 @@ int main() {
         }
         }
         return calendar->OnEvent(event) || tasks->OnEvent(event);
+    });
+
+    // drawn on top, so that the layout below doesn't move
+    component |= Renderer([&](Element content) {
+        return dbox({content, notification->Render()});
     });
 
     app.Loop(component);
