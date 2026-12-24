@@ -42,6 +42,14 @@ struct Row {
     int depth;
 };
 
+// a todo that is open in the detail view
+struct DetailView {
+    // the index at each level of nesting, which stays valid when todos move
+    vector<int> path;
+    // what to select again when going back
+    int previousIndex;
+};
+
 class TaskView : public ftxui::ComponentBase {
   public:
     TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
@@ -63,6 +71,8 @@ class TaskView : public ftxui::ComponentBase {
     Mode &_mode;
     InputID &_focusedInput;
     int selectedIndex = 0;
+    // the last one is shown, and the list of all todos when it is empty
+    vector<DetailView> _detailViews;
     string filename;
     Notification &_notification;
     const Date _today;
@@ -70,9 +80,19 @@ class TaskView : public ftxui::ComponentBase {
     Component _input, _subtaskInput, _noteInput, _titleInput, _datesInput;
 
     Element taskList(vector<Row> rows);
+    Elements dateElements(const Todo &todo, DateField field);
+    string dateLabel(const Todo &todo, DateField field);
     Element taskDates(const Todo &todo);
+    Element breadcrumbs();
+    Element taskDetails(const Todo &todo);
+    Element subtasksHeader(const Todo &todo);
     Component newTaskInput();
+    vector<Row> getRows();
     Todo *selectedTodo();
+    vector<Todo *> openTodoChain();
+    Todo *openTodo();
+    void openDetails();
+    void closeDetails();
 
     void createNewTodo();
     void createNewSubtask();

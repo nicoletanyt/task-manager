@@ -137,11 +137,15 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
 };
 
 Element TaskView::OnRender() {
-    Element title = text("Tasks") | bold | center;
+    bool isDetailView = !_detailViews.empty();
+    Element title =
+        text(isDetailView ? "Task Details" : "Tasks") | bold | center;
     Element modeIndicator = text(modeToString(_mode));
 
-    return vbox({title, separatorEmpty(), taskList(getVisibleRows(_todos, 1)),
-                 filler(), _isNewTodo ? _input->Render() : emptyElement(),
+    return vbox({title, separatorEmpty(),
+                 isDetailView ? breadcrumbs() : emptyElement(),
+                 taskList(getRows()), filler(),
+                 _isNewTodo ? _input->Render() : emptyElement(),
                  modeIndicator | borderEmpty}) |
            borderEmpty;
 }
@@ -156,8 +160,7 @@ bool TaskView::OnEvent(Event event) {
             _focusedInput = InputID::AddTask;
             return true;
         } else if (event == Event::j) {
-            selectedIndex = min(selectedIndex + 1,
-                                (int)getVisibleRows(_todos, 1).size() - 1);
+            selectedIndex = min(selectedIndex + 1, (int)getRows().size() - 1);
             selectedTodo();
             return true;
         } else if (event == Event::k) {
@@ -180,6 +183,12 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::Character(" ")) {
             toggleOpen();
+            return true;
+        } else if (event == Event::Character("]")) {
+            openDetails();
+            return true;
+        } else if (event == Event::Character("[")) {
+            closeDetails();
             return true;
         } else if (event == Event::x) {
             cycleStatus();
@@ -235,22 +244,26 @@ bool TaskView::OnEvent(Event event) {
 }
 
 void TaskView::createNewSubtask() {
-    getVisibleRows(_todos, 1)[selectedIndex].todo->subtasks.push_back(
-        {.title = newSubtask});
+    Todo *todo = selectedTodo();
+    if (todo != nullptr)
+        todo->subtasks.push_back({.title = newSubtask});
     newSubtask = "";
     _isNewSubtask = false;
     _mode = Mode::Normal;
 };
 
 void TaskView::createNewTodo() {
-    _todos.push_back({.title = newTodo, .opened = true});
+    // goes in the list that is shown, which is the subtasks in the detail view
+    vector<Todo> &todos = openTodo() ? openTodo()->subtasks : _todos;
+    todos.push_back({.title = newTodo, .opened = true});
     newTodo = "";
     _isNewTodo = false;
     _mode = Mode::Normal;
 };
 
 void TaskView::toggleOpen() {
-    if (selectedTodo() == nullptr)
+    // the subtasks of the open todo are always shown
+    if (selectedTodo() == nullptr || selectedTodo() == openTodo())
         return;
     if (selectedTodo()->subtasks.size() > 0)
         selectedTodo()->opened = !selectedTodo()->opened;
@@ -333,10 +346,12 @@ void TaskView::deleteTodo() {
     Todo *todo = selectedTodo();
     if (todo == nullptr)
         return;
+    if (todo == openTodo())
+        closeDetails();
     removeTodo(_todos, todo);
 
     // the last row may be gone, so keep the selection on the list
-    int lastIndex = (int)getVisibleRows(_todos, 1).size() - 1;
+    int lastIndex = (int)getRows().size() - 1;
     selectedIndex = max(min(selectedIndex, lastIndex), 0);
 }
 
@@ -378,8 +393,68 @@ void TaskView::saveDates() {
     _mode = Mode::Normal;
 }
 
+// finds the index at each level of nesting that leads to the target
+static bool findPath(const vector<Todo> &todos, const Todo *target,
+                     vector<int> &path) {
+    for (size_t i = 0; i < todos.size(); i++) {
+        path.push_back(i);
+        if (&todos[i] == target || findPath(todos[i].subtasks, target, path))
+            return true;
+        path.pop_back();
+    }
+    return false;
+}
+
+void TaskView::openDetails() {
+    Todo *todo = selectedTodo();
+    if (todo == nullptr || todo == openTodo())
+        return;
+    vector<int> path;
+    findPath(_todos, todo, path);
+    _detailViews.push_back({path, selectedIndex});
+    selectedIndex = 0;
+}
+
+void TaskView::closeDetails() {
+    if (_detailViews.empty())
+        return;
+    selectedIndex = _detailViews.back().previousIndex;
+    _detailViews.pop_back();
+}
+
+// the open todo, after all of its parents from the top level down
+vector<Todo *> TaskView::openTodoChain() {
+    vector<Todo *> chain;
+    if (_detailViews.empty())
+        return chain;
+    vector<Todo> *todos = &_todos;
+    for (int index : _detailViews.back().path) {
+        chain.push_back(&(*todos)[index]);
+        todos = &chain.back()->subtasks;
+    }
+    return chain;
+}
+
+Todo *TaskView::openTodo() {
+    vector<Todo *> chain = openTodoChain();
+    return chain.empty() ? nullptr : chain.back();
+}
+
+// the rows that can be selected. In the detail view, these are the open todo
+// and then its subtasks.
+vector<Row> TaskView::getRows() {
+    Todo *open = openTodo();
+    if (open == nullptr)
+        return getVisibleRows(_todos, 1);
+
+    vector<Row> rows = {{open, 0}};
+    vector<Row> sub = getVisibleRows(open->subtasks, 1);
+    rows.insert(rows.end(), sub.begin(), sub.end());
+    return rows;
+}
+
 Todo *TaskView::selectedTodo() {
-    vector<Row> rows = getVisibleRows(_todos, 1);
+    vector<Row> rows = getRows();
     if (selectedIndex < 0 || selectedIndex >= rows.size())
         return nullptr;
     return rows[selectedIndex].todo;
@@ -397,25 +472,84 @@ vector<Row> getVisibleRows(vector<Todo> &todos, int depth) {
     return rows;
 }
 
+string TaskView::dateLabel(const Todo &todo, DateField field) {
+    bool isOverdue = field == DateField::Due && todo.dueDate &&
+                     *todo.dueDate < _today && todo.status != TaskStatus::Done;
+    return isOverdue ? "overdue" : dateFieldLabel(field);
+}
+
+// one element per date, so that they can wrap
+Elements TaskView::dateElements(const Todo &todo, DateField field) {
+    Elements elements;
+    vector<Date> dates = getDates(todo, field);
+    for (size_t i = 0; i < dates.size(); i++) {
+        string end = i + 1 < dates.size() ? ", " : "  ";
+        elements.push_back(text(formatShortDate(dates[i], _today) + end) |
+                           color(dateFieldColor(field)));
+    }
+    return elements;
+}
+
 // all the dates that are set, wrapping when they don't fit on one line
 Element TaskView::taskDates(const Todo &todo) {
     Elements elements;
     for (DateField field : ALL_DATE_FIELDS) {
-        vector<Date> dates = getDates(todo, field);
+        Elements dates = dateElements(todo, field);
         if (dates.empty())
             continue;
-
-        bool isOverdue = field == DateField::Due && dates[0] < _today &&
-                         todo.status != TaskStatus::Done;
-        string label = isOverdue ? "overdue" : dateFieldLabel(field);
-        elements.push_back(text(label + " ") | color(dateFieldColor(field)));
-        for (size_t i = 0; i < dates.size(); i++) {
-            string end = i + 1 < dates.size() ? ", " : "  ";
-            elements.push_back(text(formatShortDate(dates[i], _today) + end) |
-                               color(dateFieldColor(field)));
-        }
+        elements.push_back(text(dateLabel(todo, field) + " ") |
+                           color(dateFieldColor(field)));
+        elements.insert(elements.end(), dates.begin(), dates.end());
     }
     return hflow(elements);
+}
+
+// the parents of the open todo, from the top level down
+Element TaskView::breadcrumbs() {
+    vector<Todo *> chain = openTodoChain();
+    Elements elements = {text("Tasks")};
+    for (size_t i = 0; i + 1 < chain.size(); i++)
+        elements.push_back(text(" › " + chain[i]->title));
+    return hbox({text(" "), hflow(elements) | dim | flex});
+}
+
+// everything about the open todo, except for its subtasks
+Element TaskView::taskDetails(const Todo &todo) {
+    auto detail = [](const string &label, Element value) {
+        return hbox({text(label) | dim | size(WIDTH, EQUAL, 10), value | flex});
+    };
+    // a new element each time, since one can only be drawn in one place
+    auto none = [] { return text("none") | dim; };
+
+    Elements elements = {
+        hbox({text(statusPrefix(todo.status)), paragraph(todo.title) | flex}),
+        separatorEmpty(),
+    };
+    for (DateField field : ALL_DATE_FIELDS) {
+        Elements dates = dateElements(todo, field);
+        elements.push_back(detail(dateLabel(todo, field),
+                                  dates.empty() ? none() : hflow(dates)));
+    }
+    // same as in the list, the note is hidden while the todo is done
+    if (todo.status != TaskStatus::Done) {
+        elements.push_back(detail("note", todo.statusNote.empty()
+                                              ? none()
+                                              : paragraph(todo.statusNote)));
+    }
+    return vbox(elements);
+}
+
+Element TaskView::subtasksHeader(const Todo &todo) {
+    if (todo.subtasks.empty())
+        return text(" No subtasks yet, press a to add one") | dim;
+
+    int done = count_if(
+        todo.subtasks.begin(), todo.subtasks.end(),
+        [](const Todo &sub) { return sub.status == TaskStatus::Done; });
+    return hbox({text(" Subtasks ") | bold, filler(),
+                 text(to_string(done) + "/" + to_string(todo.subtasks.size()) +
+                      " done ") |
+                     dim});
 }
 
 Element TaskView::taskList(vector<Row> rows) {
@@ -423,6 +557,7 @@ Element TaskView::taskList(vector<Row> rows) {
     for (int i = 0; i < rows.size(); i++) {
         const Todo &todo = *rows[i].todo;
         bool isDone = todo.status == TaskStatus::Done;
+        bool isOpenTodo = &todo == openTodo();
         bool isEditingNote = selectedIndex == i && _isEditingNote;
         string indentation = string(rows[i].depth * 2, ' ');
         Element openIndicator =
@@ -445,7 +580,9 @@ Element TaskView::taskList(vector<Row> rows) {
             details.push_back(
                 hbox({text(detailIndent), taskDates(todo) | flex}));
         }
-        if (details.size() > 1)
+        if (isOpenTodo)
+            item = taskDetails(todo);
+        else if (details.size() > 1)
             item = vbox(details);
         if (isDone)
             item |= dim;
@@ -456,7 +593,9 @@ Element TaskView::taskList(vector<Row> rows) {
         } else {
             item |= borderEmpty;
         }
-        elements.push_back(item);
+        // the frame below is a row taller than the list, and the last todo would
+        // stretch into it, which cuts off its bottom border
+        elements.push_back(item | notflex);
 
         if (isEditingNote) {
             elements.push_back(_noteInput->Render());
@@ -476,6 +615,9 @@ Element TaskView::taskList(vector<Row> rows) {
         if (selectedIndex == i && _isNewSubtask) {
             elements.push_back(_subtaskInput->Render());
         }
+
+        if (isOpenTodo)
+            elements.push_back(subtasksHeader(todo));
     }
 
     // scroll to keep the selected todo visible when the list is too tall
