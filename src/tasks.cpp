@@ -121,10 +121,11 @@ static string datePrefix(DateField field) {
 }
 
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-                   bool &isDetailOpen, string filename,
+                   const PanelID &activePanel, bool &isDetailOpen,
+                   string filename,
                    Notification &notification, const tm &today)
     : _todos(todos), _mode(mode), _focusedInput(focusedInput),
-      _isDetailOpen(isDetailOpen), filename(filename), _notification(notification),
+      _activePanel(activePanel), _isDetailOpen(isDetailOpen), filename(filename), _notification(notification),
       _today(toDate(today)) {
     _input = Input(&newTodo, "What needs doing?",
                    inputOption([this]() { createNewTodo(); }));
@@ -193,7 +194,8 @@ Element TaskView::OnRender() {
     return panel(isDetailView ? "task details" : "tasks",
                  to_string(done) + "/" + to_string(total) + " done",
                  hbox({text(" "), content | flex, text(" ")}),
-                 input ? theme::ACCENT : theme::BORDER);
+                 _activePanel == PanelID::Tasks ? theme::ACCENT
+                                                : theme::BORDER);
 }
 
 bool TaskView::OnEvent(Event event) {
@@ -230,7 +232,7 @@ bool TaskView::OnEvent(Event event) {
             _isEditingTitle = false;
             _editingDates = nullopt;
             return true;
-        } else if (event == Event::Character(" ")) {
+        } else if (event == Event::Return) {
             toggleOpen();
             return true;
         } else if (event == Event::Character("]")) {
@@ -657,7 +659,7 @@ Element TaskView::taskItem(const Row &row, bool isSelected) {
     string arrow = todo.subtasks.empty() ? "  " : todo.opened ? "▾ " : "▸ ";
     Element title =
         paragraph(todo.title) | color(isDone ? theme::FAINT : theme::TEXT);
-    if (isSelected)
+    if (isSelected && _activePanel == PanelID::Tasks)
         title |= bold;
 
     Elements lines = {hbox({text(indentation + arrow) | color(theme::MUTED),
@@ -689,7 +691,9 @@ Element TaskView::taskList(const vector<Row> &rows) {
                                   : taskItem(rows[i], isSelected);
         item = hbox({text(" "), item | flex, text(" ")});
         if (isSelected) {
-            item |= borderDashed;
+            item |= borderStyled(DASHED, _activePanel == PanelID::Tasks
+                                             ? theme::TEXT
+                                             : theme::BORDER);
             item |= focus;
         } else {
             if (needsGap)
@@ -822,5 +826,5 @@ bool writeToFile(const string &filename, const vector<Todo> &todos) {
 
 Component CreateTaskView(AppState &state) {
     return Make<TaskView>(state.todos, state.mode, state.focusedInput,
-                          state.isDetailOpen, state.filename, state.notification, state.today);
+                          state.activePanel, state.isDetailOpen, state.filename, state.notification, state.today);
 }

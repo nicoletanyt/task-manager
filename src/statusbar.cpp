@@ -23,12 +23,18 @@ static int hintWidth(const KeyHint &hint) {
 
 Element statusBar(const AppState &state) {
     bool isTyping = state.mode == Mode::Insert;
+    bool isCalendar = state.activePanel == PanelID::Calendar;
 
     // the most important ones first
     vector<KeyHint> hints, fixedHints;
     if (isTyping) {
-        bool isSearching = state.focusedInput == InputID::CalendarSearch;
-        hints = {{"enter", isSearching ? "go" : "save"}, {"esc", "cancel"}};
+        hints = {{"enter", isCalendar ? "go" : "save"}, {"esc", "cancel"}};
+    } else if (isCalendar) {
+        hints = {{"h/l", "day"},
+                 {"j/k", "week"},
+                 {"H/L", "month"},
+                 {"t", "today"},
+                 {"g", "go to date"}};
     } else {
         hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
@@ -36,11 +42,13 @@ Element statusBar(const AppState &state) {
         hints.insert(hints.end(), {{"x", "status"},
                                    {"n", "note"},
                                    {"A/T/D", "dates"},
-                                   {"g", "go to date"},
                                    {"d", "delete"},
-                                   {"space", "fold"},
-                                   {"h/l", "month"}});
-        fixedHints = {{"?", "keys"}, {"q", "quit"}};
+                                   {"enter", "fold"}});
+    }
+    if (!isTyping) {
+        fixedHints = {{"tab", isCalendar ? "tasks" : "calendar"},
+                      {"?", "keys"},
+                      {"q", "quit"}};
     }
 
     string mode = " " + modeToString(state.mode) + " ";
@@ -87,7 +95,7 @@ Element keyHelp() {
                                        {"n", "edit the note", icons::NOTE},
                                        {"x", "change the status"},
                                        {"d", "delete"},
-                                       {"space", "fold or unfold"},
+                                       {"enter", "fold or unfold"},
                                        {"]", "open the details"},
                                        {"[", "go back"}});
     Element rest = vbox({
@@ -96,11 +104,14 @@ Element keyHelp() {
                   {"T", "target date", icons::TARGET, theme::TARGET},
                   {"D", "due date", icons::DUE, theme::DUE}}),
         separatorEmpty(),
-        keyGroup("Calendar", {{"h/l", "change month"},
+        keyGroup("Calendar", {{"h/l", "change day"},
+                              {"j/k", "change week"},
+                              {"H/L", "change month"},
                               {"t", "go to today"},
                               {"g", "go to a date"}}),
         separatorEmpty(),
-        keyGroup("App", {{"w", "save"},
+        keyGroup("App", {{"tab", "change panel"},
+                         {"w", "save"},
                          {"q", "save and quit"},
                          {"?", "close this"}}),
     });

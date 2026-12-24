@@ -18,11 +18,15 @@ enum class InputID {
     None
 };
 
+// the panel that the keys are for
+enum class PanelID { Calendar, Tasks };
+
 struct AppState {
     vector<Todo> todos;
     tm &today;
     Mode mode;
     InputID focusedInput;
+    PanelID activePanel = PanelID::Tasks;
     // whether a todo is open in the detail view
     bool isDetailOpen = false;
     bool isHelpOpen = false;

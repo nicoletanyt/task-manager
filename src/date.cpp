@@ -24,6 +24,33 @@ int getDaysInMonth(int month, int year) {
     return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
 }
 
+Date addMonths(Date date, int months) {
+    int total = date.year * 12 + (date.month - 1) + months;
+    date.year = total / 12;
+    date.month = total % 12 + 1;
+    date.day = min(date.day, getDaysInMonth(date.month, date.year));
+    return date;
+}
+
+Date nextDay(Date date) {
+    if (date.day < getDaysInMonth(date.month, date.year)) {
+        date.day++;
+        return date;
+    }
+    date.day = 1;
+    return addMonths(date, 1);
+}
+
+Date previousDay(Date date) {
+    if (date.day > 1) {
+        date.day--;
+        return date;
+    }
+    date = addMonths(date, -1);
+    date.day = getDaysInMonth(date.month, date.year);
+    return date;
+}
+
 int getWeekday(const Date &date) {
     tm time = {};
     time.tm_mday = date.day;
@@ -136,15 +163,7 @@ optional<Date> parseDateInput(const string &input, const Date &today) {
             return date;
 
         weekday = (weekday + 1) % 7;
-        date.day++;
-        if (date.day > getDaysInMonth(date.month, date.year)) {
-            date.day = 1;
-            date.month++;
-        }
-        if (date.month > 12) {
-            date.month = 1;
-            date.year++;
-        }
+        date = nextDay(date);
     }
     return nullopt;
 }

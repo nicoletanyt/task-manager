@@ -45,8 +45,6 @@ void CalendarView::goToDate() {
     }
 
     chosenDay = *date;
-    month = date->month;
-    year = date->year;
     search = "";
     _mode = Mode::Normal;
 }
@@ -62,31 +60,37 @@ Element CalendarView::OnRender() {
     Element content =
         vbox({grid(), separatorEmpty(), agenda(), filler(), searchElement});
     return panel("calendar",
-                 "◂ " + MONTH_NAMES[month - 1] + " " + to_string(year) + " ▸",
+                 "◂ " + MONTH_NAMES[chosenDay.month - 1] + " " +
+                     to_string(chosenDay.year) + " ▸",
                  hbox({text(" "), content | flex, text(" ")}),
-                 isSearching ? theme::ACCENT : theme::BORDER);
+                 _activePanel == PanelID::Calendar ? theme::ACCENT
+                                                   : theme::BORDER);
 }
 
 bool CalendarView::OnEvent(Event event) {
     switch (_mode) {
     case Mode::Normal: {
         if (event == Event::h) {
-            month--;
-            if (month < 1) {
-                month = 12;
-                year--;
-            }
+            chosenDay = previousDay(chosenDay);
             return true;
         } else if (event == Event::l) {
-            month++;
-            if (month > 12) {
-                month = 1;
-                year++;
-            }
+            chosenDay = nextDay(chosenDay);
+            return true;
+        } else if (event == Event::j) {
+            for (int i = 0; i < 7; i++)
+                chosenDay = nextDay(chosenDay);
+            return true;
+        } else if (event == Event::k) {
+            for (int i = 0; i < 7; i++)
+                chosenDay = previousDay(chosenDay);
+            return true;
+        } else if (event == Event::H) {
+            chosenDay = addMonths(chosenDay, -1);
+            return true;
+        } else if (event == Event::L) {
+            chosenDay = addMonths(chosenDay, 1);
             return true;
         } else if (event == Event::t) {
-            month = _today.month;
-            year = _today.year;
             chosenDay = _today;
             return true;
         } else if (event == Event::g) {
@@ -117,7 +121,11 @@ Element CalendarView::dayCell(const Date &day) {
         inside |= bgcolor(theme::ACCENT) | color(theme::ON_ACCENT) | bold;
     else if (day == chosenDay)
         inside |= bgcolor(theme::SELECTION);
-    Element cell = inside | borderStyled(LIGHT, theme::BORDER);
+    // the outline shows where the keys move from, even on top of today's fill
+    bool isCursor = day == chosenDay && _activePanel == PanelID::Calendar;
+    Element cell =
+        inside |
+        borderStyled(LIGHT, isCursor ? theme::ACCENT : theme::BORDER);
 
     vector<DayEntry> entries = getDayEntries(_todos, day);
     Elements dots;
@@ -134,6 +142,8 @@ Element CalendarView::dayCell(const Date &day) {
 }
 
 Element CalendarView::grid() {
+    int month = chosenDay.month, year = chosenDay.year;
+
     // in the same grid as the days, so that the columns line up
     vector<Elements> rows(1);
     for (const string &label : DAY_LABELS)
@@ -183,5 +193,5 @@ Element CalendarView::agenda() {
 
 Component CreateCalendarView(AppState &state) {
     return Make<CalendarView>(state.todos, state.today, state.mode,
-                              state.focusedInput);
+                              state.focusedInput, state.activePanel);
 };

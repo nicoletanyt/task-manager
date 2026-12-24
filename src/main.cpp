@@ -45,43 +45,54 @@ int main() {
             });
         });
 
+    // Every event is handled here. The ones that nothing uses stop here too, since
+    // the containers would pass them to the panel that isn't active, or move the
+    // focus away from the open input.
     component |= CatchEvent([&](Event event) {
-        // the other keys do nothing behind the help, except for quitting
-        if (state.isHelpOpen && event != Event::CtrlC) {
+        // quits
+        if (event == Event::CtrlC)
+            return false;
+
+        // the other keys do nothing behind the help
+        if (state.isHelpOpen) {
             if (event == Event::Escape || event == Event::q ||
                 event == Event::Character("?"))
                 state.isHelpOpen = false;
             return true;
         }
-        switch (state.mode) {
-        case Mode::Normal: {
-            if (event == Event::q) {
-                // stay open if saving fails, so that nothing is lost silently
-                if (writeToFile(state.filename, state.todos))
-                    app.Exit();
-                else
-                    state.notification.show(
-                        NotificationType::Error,
-                        "Could not save. Ctrl+C quits without saving");
-                return true;
-            }
-            if (event == Event::Character("?")) {
-                state.isHelpOpen = true;
-                return true;
-            }
-            if (event == Event::Escape)
-                state.notification.dismiss();
-            break;
-        }
-        case Mode::Insert: {
-            if (event == Event::Escape) {
+
+        bool isCalendarActive = state.activePanel == PanelID::Calendar;
+        Component active = isCalendarActive ? calendar : tasks;
+
+        if (event == Event::Escape) {
+            // also closes the open input, if any
+            if (state.mode == Mode::Insert)
                 state.mode = Mode::Normal;
-            }
-            break;
-            return true;
+            else
+                state.notification.dismiss();
+            tasks->OnEvent(event);
+        } else if (state.mode == Mode::Insert) {
+            active->OnEvent(event);
+        } else if (event == Event::q) {
+            // stay open if saving fails, so that nothing is lost silently
+            if (writeToFile(state.filename, state.todos))
+                app.Exit();
+            else
+                state.notification.show(
+                    NotificationType::Error,
+                    "Could not save. Ctrl+C quits without saving");
+        } else if (event == Event::Character("?")) {
+            state.isHelpOpen = true;
+        } else if (event == Event::Tab) {
+            state.activePanel =
+                isCalendarActive ? PanelID::Tasks : PanelID::Calendar;
+        } else if (event == Event::w) {
+            // saving is the same from both panels
+            tasks->OnEvent(event);
+        } else {
+            active->OnEvent(event);
         }
-        }
-        return calendar->OnEvent(event) || tasks->OnEvent(event);
+        return true;
     });
 
     // drawn on top, so that the layout below doesn't move

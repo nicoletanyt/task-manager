@@ -14,6 +14,7 @@ using namespace std;
 
 enum class Mode;
 enum class InputID;
+enum class PanelID;
 struct AppState;
 struct Notification;
 
@@ -53,7 +54,7 @@ struct DetailView {
 class TaskView : public ftxui::ComponentBase {
   public:
     TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-             bool &isDetailOpen, string filename, Notification &notification, const tm &today);
+             const PanelID &activePanel, bool &isDetailOpen, string filename, Notification &notification, const tm &today);
     Element OnRender() override;
     bool OnEvent(Event event) override;
 
@@ -72,6 +73,7 @@ class TaskView : public ftxui::ComponentBase {
     optional<DateField> _editingDates;
     Mode &_mode;
     InputID &_focusedInput;
+    const PanelID &_activePanel;
     bool &_isDetailOpen;
     int selectedIndex = 0;
     // the last one is shown, and the list of all todos when it is empty

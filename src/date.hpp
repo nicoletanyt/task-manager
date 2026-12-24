@@ -19,6 +19,10 @@ struct Date {
 
 Date toDate(const tm &time);
 int getDaysInMonth(int month, int year);
+Date nextDay(Date date);
+Date previousDay(Date date);
+// the same day in another month, or its last day when that month is shorter
+Date addMonths(Date date, int months);
 // index into DAY_LABELS
 int getWeekday(const Date &date);
 

@@ -13,12 +13,9 @@ using namespace ftxui;
 class CalendarView : public ftxui::ComponentBase {
   public:
     CalendarView(const vector<Todo> &todos, const tm &today, Mode &mode,
-                 InputID &focusedInput)
+                 InputID &focusedInput, const PanelID &activePanel)
         : _todos(todos), _today(toDate(today)), chosenDay(_today), _mode(mode),
-          _focusedInput(focusedInput) {
-        month = _today.month;
-        year = _today.year;
-
+          _focusedInput(focusedInput), _activePanel(activePanel) {
         InputOption searchOption = inputOption([this]() { goToDate(); });
         searchOption.on_change = [this]() { searchError = ""; };
         _searchInput =
@@ -32,13 +29,12 @@ class CalendarView : public ftxui::ComponentBase {
 
   private:
     const vector<Todo> &_todos;
-    // the month that is shown, from 1 to 12, and the full year
-    int month, year;
     const Date _today;
-    // the last day that was searched for, or today. The agenda is for this day
+    // the day that the agenda is for. Its month is the one that is shown
     Date chosenDay;
     Mode &_mode;
     InputID &_focusedInput;
+    const PanelID &_activePanel;
 
     Component _searchInput;
     string search;
