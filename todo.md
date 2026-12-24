@@ -1,7 +1,6 @@
 # aesthetics
 
 - work on spacing? making it better?
-- show indicator for focused inputs
 
 # proper stuff
 

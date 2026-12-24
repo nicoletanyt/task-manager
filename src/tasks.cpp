@@ -3,8 +3,30 @@
 #include "shared.hpp"
 #include <algorithm>
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/component_options.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <string>
+#include <vector>
+
+TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput)
+    : _todos(todos), _mode(mode), _focusedInput(focusedInput) {
+    InputOption newTaskStyle = InputOption::Spacious();
+    newTaskStyle.multiline = false;
+    newTaskStyle.on_enter = [this]() { createNewTodo(); };
+    newTaskStyle.transform =
+        inputFocusStyle(mode, focusedInput, InputID::AddTask);
+    _input = Input(&newTodo, "Enter a new task...", newTaskStyle);
+    Add(_input);
+
+    InputOption newSubtaskStyle = InputOption::Spacious();
+    newSubtaskStyle.multiline = false;
+    newSubtaskStyle.on_enter = [this]() { createNewSubtask(); };
+    newSubtaskStyle.transform =
+        inputFocusStyle(mode, focusedInput, InputID::AddSubtask);
+    _subtaskInput = Input(&newSubtask, "Enter subtask...", newSubtaskStyle);
+
+    Add(_subtaskInput);
+};
 
 Element TaskView::OnRender() {
     Element title = text("Tasks") | bold | center;
@@ -23,6 +45,7 @@ bool TaskView::OnEvent(Event event) {
             _isNewTodo = true;
             _mode = Mode::Insert;
             _input->TakeFocus();
+            _focusedInput = InputID::AddTask;
             return true;
         } else if (event == Event::j) {
             selectedIndex =
@@ -37,6 +60,7 @@ bool TaskView::OnEvent(Event event) {
             _isNewSubtask = true;
             _mode = Mode::Insert;
             _subtaskInput->TakeFocus();
+            _focusedInput = InputID::AddSubtask;
             newSubtask = "";
             return true;
         } else if (event == Event::Escape) {
@@ -134,6 +158,6 @@ Element TaskView::taskList(vector<Row> rows) {
     return vflow(elements);
 }
 
-Component CreateTaskView(std::vector<Todo> &todos, Mode &mode) {
-    return Make<TaskView>(todos, mode);
+Component CreateTaskView(AppState &state) {
+    return Make<TaskView>(state.todos, state.mode, state.focusedInput);
 }

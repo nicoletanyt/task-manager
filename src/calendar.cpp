@@ -1,8 +1,8 @@
 #include "calendar.hpp"
+#include "shared.hpp"
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/string.hpp>
-#include <stdexcept>
 #include <string>
 using namespace std;
 
@@ -45,7 +45,7 @@ SearchStatus CalendarView::goToDate() {
     while (getline(ss, token, '/')) {
         try {
             results.push_back(stoi(token));
-        } catch (const runtime_error &e) {
+        } catch (const exception &e) {
             return SearchStatus::Invalid;
         }
     }
@@ -109,6 +109,7 @@ bool CalendarView::OnEvent(Event event) {
             return true;
         } else if (event == Event::g) {
             _searchInput->TakeFocus();
+            _focusedInput = InputID::CalendarSearch;
             _mode = Mode::Insert;
             return true;
         }
@@ -178,6 +179,6 @@ Element CalendarView::grid() {
     return grid;
 }
 
-Component CreateCalendarView(const tm &today, Mode &mode) {
-    return Make<CalendarView>(today, mode);
+Component CreateCalendarView(AppState &state) {
+    return Make<CalendarView>(state.today, state.mode, state.focusedInput);
 };

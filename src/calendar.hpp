@@ -4,21 +4,28 @@
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
+#include <ftxui/component/component_options.hpp>
 #include <ftxui/component/event.hpp>
+#include <ftxui/dom/elements.hpp>
 using namespace ftxui;
 
 enum SearchStatus { Valid, Invalid, Pending };
 
 class CalendarView : public ftxui::ComponentBase {
   public:
-    CalendarView(const tm &today, Mode &mode) : _today(today), _mode(mode) {
+    CalendarView(const tm &today, Mode &mode, InputID &focusedInput)
+        : _today(today), _mode(mode), _focusedInput(focusedInput) {
         month = _today.tm_mon;
         year = today.tm_year;
 
-        _searchInput = Input(&search, "Enter date in DD/MM/YYYY",
-                             {.multiline = false, .on_enter = [this]() {
-                                  searchStatus = goToDate();
-                              }});
+        InputOption searchInputStyle = {
+            .multiline = false,
+            .on_enter = [this]() { searchStatus = goToDate(); }};
+        searchInputStyle.transform =
+            inputFocusStyle(mode, focusedInput, InputID::CalendarSearch);
+        _searchInput =
+            Input(&search, "Enter date in DD/MM/YYYY", searchInputStyle);
+
         Add(_searchInput);
     };
 
@@ -30,6 +37,7 @@ class CalendarView : public ftxui::ComponentBase {
     const tm _today;
     tm searchDay;
     Mode &_mode;
+    InputID &_focusedInput;
 
     Component _searchInput;
     string search;
@@ -46,4 +54,4 @@ class CalendarView : public ftxui::ComponentBase {
     Element grid();
 };
 
-Component CreateCalendarView(const tm &today, Mode &mode);
+Component CreateCalendarView(AppState &state);

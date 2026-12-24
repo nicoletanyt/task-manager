@@ -5,7 +5,6 @@
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component_base.hpp>
 #include <ftxui/dom/deprecated.hpp>
-#include <vector>
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
@@ -16,28 +15,22 @@
 using namespace std;
 using namespace ftxui;
 
-struct AppState {
-    vector<Todo> todos;
-    tm &today;
-    Mode mode;
-};
-
 int main() {
     time_t now;
     time(&now);
     AppState state = {
-        // .todos = {{"game", false}, {"sleep", true}, {"do something", false}},
         .todos = {},
         .today = *localtime(&now),
         .mode = Mode::Normal,
+        .focusedInput = InputID::None,
     };
 
     auto app = App::Fullscreen();
     const float width = Terminal::Size().dimx;
     const float height = Terminal::Size().dimy;
 
-    Component calendar = CreateCalendarView(state.today, state.mode);
-    Component tasks = CreateTaskView(state.todos, state.mode);
+    Component calendar = CreateCalendarView(state);
+    Component tasks = CreateTaskView(state);
 
     Component component = ResizableSplit({
         .main = tasks,

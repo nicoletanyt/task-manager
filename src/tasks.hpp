@@ -1,6 +1,5 @@
 #pragma once
 
-#include "shared.hpp"
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
@@ -9,12 +8,17 @@
 #include <string>
 #include <vector>
 using namespace ftxui;
+using namespace std;
+
+enum class Mode;
+enum class InputID;
+struct AppState;
 
 struct Todo {
     std::string title;
     bool completed;
     bool opened;
-    vector<Todo> subtasks;
+    std::vector<Todo> subtasks;
 };
 
 struct Row {
@@ -24,20 +28,7 @@ struct Row {
 
 class TaskView : public ftxui::ComponentBase {
   public:
-    TaskView(std::vector<Todo> &todos, Mode &mode)
-        : _todos(todos), _mode(mode) {
-        InputOption style = InputOption::Spacious();
-        style.multiline = false;
-        style.on_enter = [this]() { createNewTodo(); };
-        _input = Input(&newTodo, "Enter a new task...", style);
-        Add(_input);
-
-        _subtaskInput = Input(
-            &newSubtask, "Enter subtask...",
-            {.multiline = false, .on_enter = [this]() { createNewSubtask(); }});
-        Add(_subtaskInput);
-    };
-
+    TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput);
     Element OnRender() override;
     bool OnEvent(Event event) override;
 
@@ -48,6 +39,7 @@ class TaskView : public ftxui::ComponentBase {
     bool _isNewTodo = false;
     bool _isNewSubtask = false;
     Mode &_mode;
+    InputID &_focusedInput;
     int selectedIndex = 0;
 
     Component _input, _subtaskInput;
@@ -61,4 +53,4 @@ class TaskView : public ftxui::ComponentBase {
     void toggleOpen();
 };
 
-Component CreateTaskView(std::vector<Todo> &todos, Mode &mode);
+Component CreateTaskView(AppState &state);
