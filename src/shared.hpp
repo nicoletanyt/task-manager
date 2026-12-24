@@ -10,7 +10,14 @@ using namespace std;
 enum class Mode { Normal, Insert };
 string modeToString(Mode mode);
 
-enum class InputID { AddTask, AddSubtask, StatusNote, CalendarSearch, None };
+enum class InputID {
+    AddTask,
+    AddSubtask,
+    EditTask,
+    StatusNote,
+    CalendarSearch,
+    None
+};
 
 struct AppState {
     vector<Todo> todos;

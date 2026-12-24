@@ -41,18 +41,19 @@ class TaskView : public ftxui::ComponentBase {
     vector<Todo> &_todos;
 
   private:
-    string newTodo = "", newSubtask = "", statusNote = "";
+    string newTodo = "", newSubtask = "", statusNote = "", editedTitle = "";
     bool _isNewTodo = false;
     bool _isNewSubtask = false;
     bool _isEditingNote = false;
-    int _noteCursor = 0;
+    bool _isEditingTitle = false;
+    int _noteCursor = 0, _titleCursor = 0;
     Mode &_mode;
     InputID &_focusedInput;
     int selectedIndex = 0;
     string filename;
     Notification &_notification;
 
-    Component _input, _subtaskInput, _noteInput;
+    Component _input, _subtaskInput, _noteInput, _titleInput;
 
     Element taskList(vector<Row> rows);
     Component newTaskInput();
@@ -64,6 +65,9 @@ class TaskView : public ftxui::ComponentBase {
     void cycleStatus();
     void startEditingNote();
     void saveNote();
+    void startEditingTitle();
+    void saveTitle();
+    void deleteTodo();
 
     bool loadFromFile();
 };

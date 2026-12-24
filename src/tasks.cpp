@@ -55,6 +55,16 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
 
     Add(_noteInput);
 
+    InputOption titleStyle = InputOption::Spacious();
+    titleStyle.multiline = false;
+    titleStyle.cursor_position = &_titleCursor;
+    titleStyle.on_enter = [this]() { saveTitle(); };
+    titleStyle.transform =
+        inputFocusStyle(mode, focusedInput, InputID::EditTask);
+    _titleInput = Input(&editedTitle, "Enter task title...", titleStyle);
+
+    Add(_titleInput);
+
     // load todos
     if (loadFromFile())
         _notification.show(NotificationType::Success, "Todos loaded");
@@ -102,6 +112,7 @@ bool TaskView::OnEvent(Event event) {
             _isNewSubtask = false;
             _isNewTodo = false;
             _isEditingNote = false;
+            _isEditingTitle = false;
             return true;
         } else if (event == Event::Character(" ")) {
             toggleOpen();
@@ -111,6 +122,12 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::n) {
             startEditingNote();
+            return true;
+        } else if (event == Event::e) {
+            startEditingTitle();
+            return true;
+        } else if (event == Event::d) {
+            deleteTodo();
             return true;
         } else if (event == Event::w) {
             if (writeToFile(filename, _todos))
@@ -129,6 +146,8 @@ bool TaskView::OnEvent(Event event) {
             if (_subtaskInput->Focused())
                 createNewSubtask();
         }
+        if (_isEditingTitle)
+            return _titleInput->OnEvent(event);
         if (_isEditingNote)
             return _noteInput->OnEvent(event);
         if (_isNewSubtask)
@@ -200,6 +219,52 @@ void TaskView::saveNote() {
     _mode = Mode::Normal;
 }
 
+void TaskView::startEditingTitle() {
+    Todo *todo = selectedTodo();
+    if (todo == nullptr)
+        return;
+    editedTitle = todo->title;
+    _titleCursor = editedTitle.size();
+    _isEditingTitle = true;
+    _mode = Mode::Insert;
+    _titleInput->TakeFocus();
+    _focusedInput = InputID::EditTask;
+}
+
+void TaskView::saveTitle() {
+    Todo *todo = selectedTodo();
+    // an empty title keeps the old one, since "d" is for deleting
+    if (todo != nullptr && !editedTitle.empty())
+        todo->title = editedTitle;
+    editedTitle = "";
+    _isEditingTitle = false;
+    _mode = Mode::Normal;
+}
+
+// removes the target and its subtasks, wherever it is nested
+static bool removeTodo(vector<Todo> &todos, const Todo *target) {
+    for (size_t i = 0; i < todos.size(); i++) {
+        if (&todos[i] == target) {
+            todos.erase(todos.begin() + i);
+            return true;
+        }
+        if (removeTodo(todos[i].subtasks, target))
+            return true;
+    }
+    return false;
+}
+
+void TaskView::deleteTodo() {
+    Todo *todo = selectedTodo();
+    if (todo == nullptr)
+        return;
+    removeTodo(_todos, todo);
+
+    // the last row may be gone, so keep the selection on the list
+    int lastIndex = (int)getVisibleRows(_todos, 1).size() - 1;
+    selectedIndex = max(min(selectedIndex, lastIndex), 0);
+}
+
 Todo *TaskView::selectedTodo() {
     vector<Row> rows = getVisibleRows(_todos, 1);
     if (selectedIndex < 0 || selectedIndex >= rows.size())
@@ -252,6 +317,10 @@ Element TaskView::taskList(vector<Row> rows) {
 
         if (isEditingNote) {
             elements.push_back(_noteInput->Render());
+        }
+
+        if (selectedIndex == i && _isEditingTitle) {
+            elements.push_back(_titleInput->Render());
         }
 
         // render subtask input
