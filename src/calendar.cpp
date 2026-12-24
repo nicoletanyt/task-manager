@@ -34,68 +34,37 @@ static vector<DayEntry> getDayEntries(const vector<Todo> &todos,
     return entries;
 }
 
-int CalendarView::convertToMon(int wday) {
-    if (wday == 0)
-        return 6;
-    return wday - 1;
-}
-
-int CalendarView::getWday() {
-    tm tm = {.tm_mday = 1, .tm_mon = month, .tm_year = year};
-
-    mktime(&tm);
-    return convertToMon(tm.tm_wday);
-}
-
-SearchStatus CalendarView::goToDate() {
-    // parse search
-    stringstream ss(search);
-    string token;
-    vector<int> results;
-
-    while (getline(ss, token, '/')) {
-        try {
-            results.push_back(stoi(token));
-        } catch (const exception &e) {
-            return SearchStatus::Invalid;
-        }
+void CalendarView::goToDate() {
+    vector<string> tokens = splitDates(search);
+    optional<Date> date =
+        tokens.size() == 1 ? parseDateInput(tokens[0], _today) : nullopt;
+    // keep the input open, so that it can be corrected
+    if (!date) {
+        searchError = "Not a date. Try 30/12 or fri";
+        return;
     }
-    if (results.size() > 3 || results.size() == 0)
-        return SearchStatus::Invalid;
 
-    // TODO:
-    int d = _today.tm_mday, m = _today.tm_mon, y = _today.tm_year;
-    if (results.size() >= 1)
-        d = results[0];
-    if (results.size() >= 2)
-        m = results[1] - 1;
-    if (results.size() == 3)
-        y = results[2] - 1900;
-
-    // validation
-    if (m < 0 || m > 11)
-        return SearchStatus::Invalid;
-    if (d < 1 || d > getDaysInMonth(m + 1, y + 1900))
-        return SearchStatus::Invalid;
-
-    searchDay = {.tm_mday = d, .tm_mon = m, .tm_year = y};
-    agendaDay = toDate(searchDay);
-    year = y;
-    month = m;
+    chosenDay = *date;
+    month = date->month;
+    year = date->year;
     search = "";
-
-    return SearchStatus::Valid;
-};
+    _mode = Mode::Normal;
+}
 
 Element CalendarView::OnRender() {
-    Element searchElement = _searchInput->Render();
+    bool isSearching =
+        _mode == Mode::Insert && _focusedInput == InputID::CalendarSearch;
+    Element searchElement =
+        isSearching
+            ? inputField("go to date", _searchInput->Render(), searchError)
+            : emptyElement();
 
-    if (searchStatus == SearchStatus::Invalid)
-        searchElement |= bgcolor(Color::Red1);
-
-    return vbox({header(), separatorEmpty(), dayLabels(), grid(), agenda(),
-                 filler(), searchElement}) |
-           borderEmpty;
+    Element content =
+        vbox({grid(), separatorEmpty(), agenda(), filler(), searchElement});
+    return panel("calendar",
+                 "◂ " + MONTH_NAMES[month - 1] + " " + to_string(year) + " ▸",
+                 hbox({text(" "), content | flex, text(" ")}),
+                 isSearching ? theme::ACCENT : theme::BORDER);
 }
 
 bool CalendarView::OnEvent(Event event) {
@@ -103,25 +72,27 @@ bool CalendarView::OnEvent(Event event) {
     case Mode::Normal: {
         if (event == Event::h) {
             month--;
-            if (month < 0) {
-                month = 11;
+            if (month < 1) {
+                month = 12;
                 year--;
             }
             return true;
         } else if (event == Event::l) {
             month++;
-            if (month == 12) {
-                month = 0;
+            if (month > 12) {
+                month = 1;
                 year++;
             }
             return true;
         } else if (event == Event::t) {
-            month = _today.tm_mon;
-            year = _today.tm_year;
-            agendaDay = toDate(_today);
+            month = _today.month;
+            year = _today.year;
+            chosenDay = _today;
             return true;
         } else if (event == Event::g) {
             _searchInput->TakeFocus();
+            search = "";
+            searchError = "";
             _focusedInput = InputID::CalendarSearch;
             _mode = Mode::Insert;
             return true;
@@ -137,91 +108,76 @@ bool CalendarView::OnEvent(Event event) {
     return false;
 }
 
-Element CalendarView::header() {
-    return text(MONTH_NAMES[month] + " - " + to_string(year + 1900)) | bold |
-           center;
+// the number in a box, with a dot on its bottom border for each kind of date
+Element CalendarView::dayCell(const Date &day) {
+    string number = (day.day < 10 ? "0" : "") + to_string(day.day);
+    // the fill is set on the inside of the box, not on its border
+    Element inside = text(number) | center;
+    if (day == _today)
+        inside |= bgcolor(theme::ACCENT) | color(theme::ON_ACCENT) | bold;
+    else if (day == chosenDay)
+        inside |= bgcolor(theme::SELECTION);
+    Element cell = inside | borderStyled(LIGHT, theme::BORDER);
+
+    vector<DayEntry> entries = getDayEntries(_todos, day);
+    Elements dots;
+    for (DateField field : ALL_DATE_FIELDS) {
+        auto entry = find_if(entries.begin(), entries.end(),
+                             [&](const DayEntry &e) { return e.field == field; });
+        if (entry != entries.end())
+            dots.push_back(text("●") |
+                           color(dateColor(*entry->todo, field, _today)));
+    }
+    if (!dots.empty())
+        cell = dbox({cell, vbox({filler(), hbox(dots) | center})});
+    return cell;
 }
-Element CalendarView::dayLabels() {
-    Elements elements;
-    for (string day : DAY_LABELS)
-        elements.push_back(text(day));
-    return flexbox(elements, FlexboxConfig().Set(
-                                 FlexboxConfig::JustifyContent::SpaceAround));
-}
+
 Element CalendarView::grid() {
-    vector<Elements> gridContent;
-    Elements cells;
-    auto cell = [](string n) {
-        return text(n == "" ? "" : n) | center | border;
+    // in the same grid as the days, so that the columns line up
+    vector<Elements> rows(1);
+    for (const string &label : DAY_LABELS)
+        rows[0].push_back(text(label) | color(theme::MUTED) | hcenter | xflex);
+
+    auto emptyCell = [] {
+        return text("") | center | borderStyled(LIGHT, theme::BORDER);
     };
-    int monthMax = getDaysInMonth(month + 1, year + 1900);
-    int dayOffset = getWday();
-
-    for (int i = 0; i < dayOffset; i++)
-        cells.push_back(cell(""));
-    for (int i = 1; i <= monthMax; i++) {
-        string n = to_string(i);
-        if (i < 10)
-            n = "0" + n;
-
-        auto item = cell(n);
-        if (searchDay.tm_mday == i && searchDay.tm_mon == month &&
-            searchDay.tm_year == year)
-            item |= color(Color::DodgerBlue2);
-
-        if (_today.tm_mday == i && _today.tm_mon == month &&
-            _today.tm_year == year)
-            item |= color(Color::Red);
-
-        // a dot on the bottom border for each kind of date on this day
-        vector<DayEntry> entries =
-            getDayEntries(_todos, {i, month + 1, year + 1900});
-        Elements dots;
-        for (DateField field : ALL_DATE_FIELDS) {
-            if (any_of(entries.begin(), entries.end(),
-                       [&](const DayEntry &e) { return e.field == field; }))
-                dots.push_back(text("●") | color(dateFieldColor(field)));
-        }
-        if (!dots.empty())
-            item = dbox({item, vbox({filler(), hbox(dots) | center})});
-
-        cells.push_back(item);
-    }
+    Elements cells;
+    for (int i = 0; i < getWeekday({1, month, year}); i++)
+        cells.push_back(emptyCell());
+    for (int i = 1; i <= getDaysInMonth(month, year); i++)
+        cells.push_back(dayCell({i, month, year}));
     // add the rest to make it multiple of 7
-    int count = cells.size() % 7 == 0 ? 0 : 7 - (cells.size() % 7);
-    for (int i = 0; i < count; i++)
-        cells.push_back(cell(""));
+    while (cells.size() % 7 != 0)
+        cells.push_back(emptyCell());
 
-    for (int i = 0; i < cells.size() / 7; i++) {
-        Elements row;
-        for (int j = 0; j < 7; j++) {
-            row.push_back(cells[i * 7 + j]);
-        }
-        gridContent.push_back(row | xflex);
-    }
-
-    auto grid = gridbox(gridContent) | xflex;
-    return grid;
+    for (size_t i = 0; i < cells.size(); i += 7)
+        rows.push_back(Elements(cells.begin() + i, cells.begin() + i + 7) |
+                       xflex);
+    return gridbox(rows) | xflex;
 }
 
-// what is planned for the last searched day, or for today
+// what is planned for the chosen day. The count is on the first line, which is
+// still there when the rest doesn't fit.
 Element CalendarView::agenda() {
-    vector<DayEntry> entries = getDayEntries(_todos, agendaDay);
-    if (entries.empty())
-        return emptyElement();
+    vector<DayEntry> entries = getDayEntries(_todos, chosenDay);
+    string day =
+        chosenDay == _today ? "Today" : formatShortDate(chosenDay, _today);
+    string count = entries.empty() ? "nothing planned"
+                                   : to_string(entries.size()) + " planned";
 
-    Date today = toDate(_today);
-    Elements elements = {
-        separatorEmpty(),
-        text(agendaDay == today ? "Today" : formatShortDate(agendaDay, today)) |
-            bold,
-    };
+    Elements lines;
     for (const DayEntry &entry : entries) {
-        elements.push_back(hbox({text("● " + dateFieldLabel(entry.field) + " ") |
-                                     color(dateFieldColor(entry.field)),
-                                 text(entry.todo->title)}));
+        lines.push_back(
+            hbox({text(dateLabel(*entry.todo, entry.field, _today)) |
+                      color(dateColor(*entry.todo, entry.field, _today)) |
+                      size(WIDTH, EQUAL, 10),
+                  text(entry.todo->title) | flex}));
     }
-    return vbox(elements) | yframe | yflex_shrink;
+    return vbox({hbox({text(day) | bold,
+                       text(" · " + count) | color(theme::MUTED)}),
+                 vbox(lines) | yframe | yflex_shrink}) |
+           yflex_shrink;
 }
 
 Component CreateCalendarView(AppState &state) {

@@ -1,8 +1,6 @@
 #pragma once
 #include "notification.hpp"
 #include "tasks.hpp"
-#include <ftxui/component/component_options.hpp>
-#include <functional>
 #include <string>
 #include <vector>
 using namespace std;
@@ -25,9 +23,9 @@ struct AppState {
     tm &today;
     Mode mode;
     InputID focusedInput;
+    // whether a todo is open in the detail view
+    bool isDetailOpen = false;
+    bool isHelpOpen = false;
     string filename;
     Notification notification = {};
 };
-
-function<Element(InputState)> inputFocusStyle(Mode &mode, InputID &focused,
-                                              InputID self);

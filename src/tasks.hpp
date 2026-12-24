@@ -53,7 +53,7 @@ struct DetailView {
 class TaskView : public ftxui::ComponentBase {
   public:
     TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-             string filename, Notification &notification, const tm &today);
+             bool &isDetailOpen, string filename, Notification &notification, const tm &today);
     Element OnRender() override;
     bool OnEvent(Event event) override;
 
@@ -62,6 +62,8 @@ class TaskView : public ftxui::ComponentBase {
   private:
     string newTodo = "", newSubtask = "", statusNote = "", editedTitle = "",
            editedDates = "";
+    // why the edited dates can't be saved, or empty
+    string _datesError = "";
     bool _isNewTodo = false;
     bool _isNewSubtask = false;
     bool _isEditingNote = false;
@@ -70,6 +72,7 @@ class TaskView : public ftxui::ComponentBase {
     optional<DateField> _editingDates;
     Mode &_mode;
     InputID &_focusedInput;
+    bool &_isDetailOpen;
     int selectedIndex = 0;
     // the last one is shown, and the list of all todos when it is empty
     vector<DetailView> _detailViews;
@@ -79,14 +82,14 @@ class TaskView : public ftxui::ComponentBase {
 
     Component _input, _subtaskInput, _noteInput, _titleInput, _datesInput;
 
-    Element taskList(vector<Row> rows);
+    Element openInput();
+    Element taskList(const vector<Row> &rows);
     Elements dateElements(const Todo &todo, DateField field);
-    string dateLabel(const Todo &todo, DateField field);
-    Element taskDates(const Todo &todo);
+    Element taskSummary(const Todo &todo);
+    Element taskItem(const Row &row, bool isSelected);
     Element breadcrumbs();
     Element taskDetails(const Todo &todo);
     Element subtasksHeader(const Todo &todo);
-    Component newTaskInput();
     vector<Row> getRows();
     Todo *selectedTodo();
     vector<Todo *> openTodoChain();
@@ -111,6 +114,10 @@ class TaskView : public ftxui::ComponentBase {
 
 string dateFieldLabel(DateField field);
 Color dateFieldColor(DateField field);
+// the same as above, except for a due date that has passed
+bool isOverdue(const Todo &todo, DateField field, const Date &today);
+string dateLabel(const Todo &todo, DateField field, const Date &today);
+Color dateColor(const Todo &todo, DateField field, const Date &today);
 vector<Date> getDates(const Todo &todo, DateField field);
 // replaces the dates of a field, where no dates clears it. Returns false if the
 // field can't hold that many.

@@ -1,5 +1,6 @@
 #include "notification.hpp"
 #include "shared.hpp"
+#include "theme.hpp"
 #include <ftxui/component/animation.hpp>
 
 // errors stay longer, since they usually need to be acted on
@@ -28,17 +29,13 @@ Element NotificationView::OnRender() {
     animation::RequestAnimationFrame();
 
     bool isError = _notification.type == NotificationType::Error;
-    Color accent = isError ? Color::Red : Color::Green;
-    Element title = hbox({text("┐"),
-                          text(isError ? "✗ error" : "✓ success") | bold,
-                          text("┌")}) |
-                    color(accent);
-    Element box = window(title, text(" " + _notification.message + " "),
-                         BorderStyle::ROUNDED) |
-                  color(accent) | clear_under;
+    Element box = panel(isError ? "✗ error" : "✓ success", "",
+                        text(" " + _notification.message + " "),
+                        isError ? theme::ERROR : theme::SUCCESS) |
+                  clear_under;
 
-    // top right corner, above the task list
-    return vbox({hbox({filler(), box}), filler()});
+    // bottom right corner, where it is the least likely to cover a todo
+    return vbox({filler(), hbox({filler(), box})});
 }
 
 Component CreateNotificationView(AppState &state) {

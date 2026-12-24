@@ -1,0 +1,104 @@
+#include "statusbar.hpp"
+#include "theme.hpp"
+#include <ftxui/screen/string.hpp>
+#include <ftxui/screen/terminal.hpp>
+
+struct KeyHint {
+    string key;
+    string action;
+};
+
+static Element drawHint(const KeyHint &hint) {
+    return hbox({text(hint.key) | color(theme::KEY), text(" " + hint.action),
+                 text("  ")}) |
+           color(theme::MUTED);
+}
+
+static int hintWidth(const KeyHint &hint) {
+    return string_width(hint.key) + string_width(hint.action) + 3;
+}
+
+Element statusBar(const AppState &state) {
+    bool isTyping = state.mode == Mode::Insert;
+
+    // the most important ones first
+    vector<KeyHint> hints, fixedHints;
+    if (isTyping) {
+        bool isSearching = state.focusedInput == InputID::CalendarSearch;
+        hints = {{"enter", isSearching ? "go" : "save"}, {"esc", "cancel"}};
+    } else {
+        hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
+        hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
+                                           : KeyHint{"]", "open"});
+        hints.insert(hints.end(), {{"x", "status"},
+                                   {"n", "note"},
+                                   {"A/T/D", "dates"},
+                                   {"g", "go to date"},
+                                   {"d", "delete"},
+                                   {"space", "fold"},
+                                   {"h/l", "month"}});
+        fixedHints = {{"?", "keys"}, {"q", "quit"}};
+    }
+
+    string mode = " " + modeToString(state.mode) + " ";
+    int available = Terminal::Size().dimx - string_width(mode) - 2;
+    for (const KeyHint &hint : fixedHints)
+        available -= hintWidth(hint);
+
+    Elements elements = {
+        text(mode) | bold |
+            (isTyping ? bgcolor(theme::ACCENT) | color(theme::ON_ACCENT)
+                      : color(theme::ACCENT)),
+        text("  "),
+    };
+    for (const KeyHint &hint : hints) {
+        available -= hintWidth(hint);
+        if (available < 0)
+            break;
+        elements.push_back(drawHint(hint));
+    }
+    elements.push_back(filler());
+    for (const KeyHint &hint : fixedHints)
+        elements.push_back(drawHint(hint));
+    return hbox(elements);
+}
+
+static Element keyGroup(const string &title, const vector<KeyHint> &hints) {
+    Elements lines = {text(title) | bold};
+    for (const KeyHint &hint : hints) {
+        lines.push_back(hbox({text(hint.key) | color(theme::KEY) |
+                                  size(WIDTH, EQUAL, 7),
+                              text(hint.action) | color(theme::MUTED)}));
+    }
+    return vbox(lines);
+}
+
+Element keyHelp() {
+    Element tasks = keyGroup("Tasks", {{"j/k", "move down or up"},
+                                       {"a", "add a task"},
+                                       {"i", "add a subtask"},
+                                       {"e", "edit the title"},
+                                       {"n", "edit the note"},
+                                       {"x", "change the status"},
+                                       {"d", "delete"},
+                                       {"space", "fold or unfold"},
+                                       {"]", "open the details"},
+                                       {"[", "go back"}});
+    Element rest = vbox({
+        keyGroup("Dates", {{"A", "assigned dates"},
+                           {"T", "target date"},
+                           {"D", "due date"}}),
+        separatorEmpty(),
+        keyGroup("Calendar", {{"h/l", "change month"},
+                              {"t", "go to today"},
+                              {"g", "go to a date"}}),
+        separatorEmpty(),
+        keyGroup("App", {{"w", "save"},
+                         {"q", "save and quit"},
+                         {"?", "close this"}}),
+    });
+    return panel("keys", "esc to close",
+                 hbox({text("  "), tasks, text("    "), rest, text("  ")}),
+                 theme::ACCENT) |
+           clear_under;
+}

@@ -12,6 +12,8 @@ target_sources(main PRIVATE
     src/shared.cpp
     src/notification.cpp
     src/date.cpp
+    src/theme.cpp
+    src/statusbar.cpp
 )
 
 target_link_libraries(main

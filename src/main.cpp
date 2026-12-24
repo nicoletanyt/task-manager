@@ -1,7 +1,9 @@
 #include "calendar.hpp"
 #include "notification.hpp"
 #include "shared.hpp"
+#include "statusbar.hpp"
 #include "tasks.hpp"
+#include "theme.hpp"
 #include <ctime>
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component_base.hpp>
@@ -28,22 +30,29 @@ int main() {
     };
 
     auto app = App::Fullscreen();
-    const float width = Terminal::Size().dimx;
-    const float height = Terminal::Size().dimy;
 
     Component calendar = CreateCalendarView(state);
     Component tasks = CreateTaskView(state);
     Component notification = CreateNotificationView(state);
 
-    Component component = ResizableSplit({
-        .main = tasks,
-        .back = calendar,
-        .direction = Direction::Right,
-        .main_size = 100,
-        .separator_func = [] { return separatorDouble(); },
-    });
+    // two columns of the same width, whatever the size of the terminal
+    Component component =
+        Renderer(Container::Horizontal({calendar, tasks}), [&] {
+            return hbox({
+                calendar->Render() |
+                    size(WIDTH, EQUAL, Terminal::Size().dimx / 2),
+                tasks->Render() | flex,
+            });
+        });
 
     component |= CatchEvent([&](Event event) {
+        // the other keys do nothing behind the help, except for quitting
+        if (state.isHelpOpen && event != Event::CtrlC) {
+            if (event == Event::Escape || event == Event::q ||
+                event == Event::Character("?"))
+                state.isHelpOpen = false;
+            return true;
+        }
         switch (state.mode) {
         case Mode::Normal: {
             if (event == Event::q) {
@@ -54,6 +63,10 @@ int main() {
                     state.notification.show(
                         NotificationType::Error,
                         "Could not save. Ctrl+C quits without saving");
+                return true;
+            }
+            if (event == Event::Character("?")) {
+                state.isHelpOpen = true;
                 return true;
             }
             if (event == Event::Escape)
@@ -73,7 +86,13 @@ int main() {
 
     // drawn on top, so that the layout below doesn't move
     component |= Renderer([&](Element content) {
-        return dbox({content, notification->Render()});
+        // not while typing, since the inputs are at the bottom too
+        Element message = state.mode == Mode::Insert ? emptyElement()
+                                                     : notification->Render();
+        Element help = state.isHelpOpen ? keyHelp() | center : emptyElement();
+        return vbox({dbox({content, message, help}) | flex,
+                     statusBar(state), separatorEmpty()}) |
+               color(theme::TEXT);
     });
 
     app.Loop(component);

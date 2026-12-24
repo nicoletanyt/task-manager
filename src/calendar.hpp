@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shared.hpp"
+#include "theme.hpp"
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
@@ -9,24 +10,19 @@
 #include <ftxui/dom/elements.hpp>
 using namespace ftxui;
 
-enum SearchStatus { Valid, Invalid, Pending };
-
 class CalendarView : public ftxui::ComponentBase {
   public:
     CalendarView(const vector<Todo> &todos, const tm &today, Mode &mode,
                  InputID &focusedInput)
-        : _todos(todos), _today(today), agendaDay(toDate(today)), _mode(mode),
+        : _todos(todos), _today(toDate(today)), chosenDay(_today), _mode(mode),
           _focusedInput(focusedInput) {
-        month = _today.tm_mon;
-        year = today.tm_year;
+        month = _today.month;
+        year = _today.year;
 
-        InputOption searchInputStyle = {
-            .multiline = false,
-            .on_enter = [this]() { searchStatus = goToDate(); }};
-        searchInputStyle.transform =
-            inputFocusStyle(mode, focusedInput, InputID::CalendarSearch);
+        InputOption searchOption = inputOption([this]() { goToDate(); });
+        searchOption.on_change = [this]() { searchError = ""; };
         _searchInput =
-            Input(&search, "Enter date in DD/MM/YYYY", searchInputStyle);
+            Input(&search, "DD/MM/YYYY, DD/MM or weekday", searchOption);
 
         Add(_searchInput);
     };
@@ -36,25 +32,23 @@ class CalendarView : public ftxui::ComponentBase {
 
   private:
     const vector<Todo> &_todos;
+    // the month that is shown, from 1 to 12, and the full year
     int month, year;
-    const tm _today;
-    tm searchDay = {};
-    // the last day that was searched for, or today
-    Date agendaDay;
+    const Date _today;
+    // the last day that was searched for, or today. The agenda is for this day
+    Date chosenDay;
     Mode &_mode;
     InputID &_focusedInput;
 
     Component _searchInput;
     string search;
-    SearchStatus searchStatus = SearchStatus::Pending;
+    // why the search isn't valid, or empty
+    string searchError;
 
     // helper functions
-    int convertToMon(int wday);
-    int getWday();
-    SearchStatus goToDate();
+    void goToDate();
 
-    Element header();
-    Element dayLabels();
+    Element dayCell(const Date &day);
     Element grid();
     Element agenda();
 };
