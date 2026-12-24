@@ -27,7 +27,9 @@ Element statusBar(const AppState &state) {
 
     // the most important ones first
     vector<KeyHint> hints, fixedHints;
-    if (isTyping) {
+    if (state.isFileChangedOpen) {
+        hints = {{"r", "reload"}, {"o", "overwrite"}, {"esc", "cancel"}};
+    } else if (isTyping) {
         hints = {{"enter", isCalendar ? "go" : "save"}, {"esc", "cancel"}};
     } else if (isCalendar) {
         hints = {{"h/l", "day"},
@@ -45,7 +47,7 @@ Element statusBar(const AppState &state) {
                                    {"d", "delete"},
                                    {"enter", "fold"}});
     }
-    if (!isTyping) {
+    if (!isTyping && !state.isFileChangedOpen) {
         fixedHints = {{"tab", isCalendar ? "tasks" : "calendar"},
                       {"?", "keys"},
                       {"q", "quit"}};
@@ -118,5 +120,22 @@ Element keyHelp() {
     return panel("keys", "esc to close",
                  hbox({text("  "), tasks, text("    "), rest, text("  ")}),
                  theme::ACCENT) |
+           clear_under;
+}
+
+Element fileChangedPrompt() {
+    Element content = vbox({
+        text("The todo file was changed by something else,"),
+        text("and you have unsaved changes here."),
+        separatorEmpty(),
+        keyGroup("Which one to keep?",
+                 {{"r", "reload the file, dropping your changes"},
+                  {"o", "overwrite the file with your changes"},
+                  {"esc", "decide later"}}),
+        separatorEmpty(),
+        text("The other one is kept in todo.backup.txt") | color(theme::MUTED),
+    });
+    return panel("file changed", "",
+                 hbox({text("  "), content, text("  ")}), theme::ACCENT) |
            clear_under;
 }

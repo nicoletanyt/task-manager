@@ -1,11 +1,10 @@
-[ ] eat
-[~] dlsknf
-	> daf
-	[~] sdf
-		> ok this is fine
-	[ ] sfj
-	[ ] askdaskd
+[~] ok sure
+	> look at 
+	@assigned 28/12/2026, 29/12/2026
+	@target 27/12/2026
+	@due 30/12/2026
+	[ ] jasdk
+	[ ] eat
 [ ] sleep
 	[ ] asjdn
-[ ] asdjknsd
-[ ] asdf
+		@target 25/12/2026

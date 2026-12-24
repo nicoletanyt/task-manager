@@ -10,3 +10,6 @@ Element statusBar(const AppState &state);
 
 // A panel with every key
 Element keyHelp();
+
+// asks what to do when both the file and the todos changed
+Element fileChangedPrompt();

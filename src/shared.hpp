@@ -30,6 +30,8 @@ struct AppState {
     // whether a todo is open in the detail view
     bool isDetailOpen = false;
     bool isHelpOpen = false;
+    // whether it asks what to do about a todo file that something else changed
+    bool isFileChangedOpen = false;
     string filename;
     Notification notification = {};
 };

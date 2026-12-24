@@ -6,6 +6,7 @@
 #include <ftxui/component/component_base.hpp>
 #include <ftxui/component/component_options.hpp>
 #include <ftxui/component/event.hpp>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -51,12 +52,29 @@ struct DetailView {
     int previousIndex;
 };
 
+enum class SaveResult {
+    Saved,
+    // nothing was written, and there are no unsaved edits to lose by reloading
+    ChangedOnDisk,
+    // the same, but there are unsaved edits too
+    Conflict,
+    Failed
+};
+
 class TaskView : public ftxui::ComponentBase {
   public:
     TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
              const PanelID &activePanel, bool &isDetailOpen, string filename, Notification &notification, const tm &today);
     Element OnRender() override;
     bool OnEvent(Event event) override;
+
+    // doesn't write if the file changed since it was last loaded or saved, such
+    // as when another computer synced it
+    SaveResult save();
+    // These settle a changed file. What they discard goes to a backup first,
+    // and they return false without discarding anything if that fails.
+    bool reload();
+    bool overwrite();
 
     vector<Todo> &_todos;
 
@@ -79,6 +97,11 @@ class TaskView : public ftxui::ComponentBase {
     // the last one is shown, and the list of all todos when it is empty
     vector<DetailView> _detailViews;
     string filename;
+    // what the file contained when it was last loaded or saved, or nothing if
+    // it didn't exist
+    optional<string> _fileContents;
+    // the todos at that time, which can be formatted differently in the file
+    string _savedTodos = "";
     Notification &_notification;
     const Date _today;
 
@@ -111,7 +134,8 @@ class TaskView : public ftxui::ComponentBase {
     void startEditingDates(DateField field);
     void saveDates();
 
-    bool loadFromFile();
+    void loadTodos(const string &contents);
+    bool writeTodosToFile();
 };
 
 string dateFieldLabel(DateField field);
@@ -127,7 +151,6 @@ vector<Date> getDates(const Todo &todo, DateField field);
 // field can't hold that many.
 bool setDates(Todo &todo, DateField field, vector<Date> dates);
 
-Component CreateTaskView(AppState &state);
+shared_ptr<TaskView> CreateTaskView(AppState &state);
 
-bool writeToFile(const string &filename, const vector<Todo> &todos);
 vector<Row> getVisibleRows(vector<Todo> &todos, int depth);

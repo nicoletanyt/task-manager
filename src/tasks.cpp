@@ -3,10 +3,12 @@
 #include "shared.hpp"
 #include "theme.hpp"
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_options.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -120,6 +122,59 @@ static string datePrefix(DateField field) {
     return "@" + dateFieldLabel(field) + " ";
 }
 
+// reads the whole file, or nothing if it doesn't exist. Returns false if it is
+// there but can't be read.
+static bool readFile(const string &filename, optional<string> &contents) {
+    contents = nullopt;
+    error_code error;
+    filesystem::file_status status = filesystem::status(filename, error);
+    if (status.type() == filesystem::file_type::not_found)
+        return true;
+    if (error || filesystem::is_directory(status))
+        return false;
+
+    ifstream file(filename, ios::binary);
+    if (!file.is_open())
+        return false;
+    string read((istreambuf_iterator<char>(file)), istreambuf_iterator<char>());
+    if (file.bad())
+        return false;
+    contents = read;
+    return true;
+}
+
+static bool writeFile(const string &filename, const string &contents) {
+    ofstream file(filename, ios::binary);
+    if (!file.is_open())
+        return false;
+    file << contents;
+    file.close();
+    return !file.fail();
+}
+
+static string backupPath(const string &filename) {
+    return filesystem::path(filename)
+        .replace_filename("todo.backup.txt")
+        .string();
+}
+
+// the name of a copy that Dropbox made because two computers saved at the same
+// time, or empty
+static string findConflictedCopy(const string &filename) {
+    filesystem::path path(filename);
+    filesystem::path folder = path.has_parent_path() ? path.parent_path() : ".";
+    error_code error;
+    filesystem::directory_iterator it(folder, error), end;
+    while (!error && it != end) {
+        string name = it->path().filename().string();
+        if (name.rfind(path.stem().string(), 0) == 0 &&
+            name.find("conflicted copy") != string::npos)
+            return name;
+        it.increment(error);
+    }
+    return "";
+}
+
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
                    const PanelID &activePanel, bool &isDetailOpen,
                    string filename,
@@ -153,11 +208,22 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
         {_input, _subtaskInput, _noteInput, _titleInput, _datesInput}));
 
     // load todos
-    if (loadFromFile())
-        _notification.show(NotificationType::Success, "Todos loaded");
-    else
+    optional<string> contents;
+    if (!readFile(this->filename, contents)) {
         _notification.show(NotificationType::Error,
                            "Could not load " + this->filename);
+    } else if (!contents) {
+        _notification.show(NotificationType::Success,
+                           "Starting a new list in " + this->filename);
+    } else {
+        loadTodos(*contents);
+        _notification.show(NotificationType::Success, "Todos loaded");
+    }
+
+    string conflictedCopy = findConflictedCopy(this->filename);
+    if (!conflictedCopy.empty())
+        _notification.show(NotificationType::Error,
+                           "Some todos may only be in " + conflictedCopy);
 };
 
 // the input that is being typed in, or null
@@ -261,13 +327,6 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::D) {
             startEditingDates(DateField::Due);
-            return true;
-        } else if (event == Event::w) {
-            if (writeToFile(filename, _todos))
-                _notification.show(NotificationType::Success, "Todos saved");
-            else
-                _notification.show(NotificationType::Error,
-                                   "Could not save to " + filename);
             return true;
         }
         return false;
@@ -738,13 +797,41 @@ static bool loadDates(Todo &todo, const string &line) {
     return false;
 }
 
-bool TaskView::loadFromFile() {
-    ifstream file(filename);
+// one line per todo, with a leading tab for each level of nesting. A status
+// note goes on its own line below, one level deeper and starting with "> ",
+// followed by a line for each kind of date that is set, such as "@due "
+static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
+    for (const Todo &todo : todos) {
+        out << string(depth, '\t') << statusPrefix(todo.status) << todo.title
+            << "\n";
+        if (!todo.statusNote.empty())
+            out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
+        for (DateField field : ALL_DATE_FIELDS) {
+            vector<Date> dates = getDates(todo, field);
+            if (!dates.empty())
+                out << string(depth + 1, '\t') << datePrefix(field)
+                    << joinDates(dates) << "\n";
+        }
+        writeTodos(out, todo.subtasks, depth + 1);
+    }
+}
+
+static string todosToString(const vector<Todo> &todos) {
+    ostringstream out;
+    writeTodos(out, todos, 0);
+    return out.str();
+}
+
+// replaces all the todos with the ones in the contents of a file
+void TaskView::loadTodos(const string &contents) {
+    istringstream file(contents);
     string line;
     Todo *lastTodo = nullptr;
 
-    if (!file.is_open())
-        return false;
+    _todos.clear();
+    // the paths may lead to other todos now, or to none
+    _detailViews.clear();
+    _isDetailOpen = false;
 
     while (getline(file, line)) {
         if (line == "\n")
@@ -792,39 +879,57 @@ bool TaskView::loadFromFile() {
         lastTodo = &siblings->back();
     }
 
+    _fileContents = contents;
+    _savedTodos = todosToString(_todos);
+    int lastIndex = (int)getRows().size() - 1;
+    selectedIndex = max(min(selectedIndex, lastIndex), 0);
+}
+
+bool TaskView::writeTodosToFile() {
+    string contents = todosToString(_todos);
+    if (!writeFile(filename, contents))
+        return false;
+    _fileContents = contents;
+    _savedTodos = contents;
     return true;
 }
 
-// one line per todo, with a leading tab for each level of nesting. A status
-// note goes on its own line below, one level deeper and starting with "> ",
-// followed by a line for each kind of date that is set, such as "@due "
-static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
-    for (const Todo &todo : todos) {
-        out << string(depth, '\t') << statusPrefix(todo.status) << todo.title
-            << "\n";
-        if (!todo.statusNote.empty())
-            out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
-        for (DateField field : ALL_DATE_FIELDS) {
-            vector<Date> dates = getDates(todo, field);
-            if (!dates.empty())
-                out << string(depth + 1, '\t') << datePrefix(field)
-                    << joinDates(dates) << "\n";
-        }
-        writeTodos(out, todo.subtasks, depth + 1);
-    }
+SaveResult TaskView::save() {
+    optional<string> contents;
+    if (!readFile(filename, contents))
+        return SaveResult::Failed;
+
+    // a file that is gone has nothing to lose, so it is written again
+    string todos = todosToString(_todos);
+    if (contents && contents != _fileContents && *contents != todos)
+        return todos == _savedTodos ? SaveResult::ChangedOnDisk
+                                    : SaveResult::Conflict;
+    return writeTodosToFile() ? SaveResult::Saved : SaveResult::Failed;
 }
 
-bool writeToFile(const string &filename, const vector<Todo> &todos) {
-    ofstream file(filename);
-    if (!file.is_open())
+bool TaskView::reload() {
+    optional<string> contents;
+    if (!readFile(filename, contents) || !contents)
         return false;
 
-    writeTodos(file, todos, 0);
-    file.close();
-    return !file.fail();
+    string todos = todosToString(_todos);
+    if (todos != _savedTodos && !writeFile(backupPath(filename), todos))
+        return false;
+    loadTodos(*contents);
+    return true;
 }
 
-Component CreateTaskView(AppState &state) {
+bool TaskView::overwrite() {
+    // read again, since it may have changed while the prompt was open
+    optional<string> contents;
+    if (!readFile(filename, contents))
+        return false;
+    if (contents && !writeFile(backupPath(filename), *contents))
+        return false;
+    return writeTodosToFile();
+}
+
+shared_ptr<TaskView> CreateTaskView(AppState &state) {
     return Make<TaskView>(state.todos, state.mode, state.focusedInput,
                           state.activePanel, state.isDetailOpen, state.filename, state.notification, state.today);
 }
