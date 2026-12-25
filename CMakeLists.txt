@@ -13,6 +13,7 @@ target_sources(main PRIVATE
     src/google.cpp
     src/googlesync.cpp
     src/tasks.cpp
+    src/dump.cpp
     src/shared.cpp
     src/notification.cpp
     src/date.cpp

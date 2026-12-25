@@ -18,11 +18,12 @@ enum class InputID {
     TaskDates,
     CalendarSearch,
     TimelineSession,
+    DumpItem,
     None
 };
 
 // the panel that the keys are for
-enum class PanelID { Calendar, Timeline, Tasks };
+enum class PanelID { Calendar, Timeline, Tasks, Dump };
 
 struct AppState {
     vector<Todo> todos;
@@ -34,6 +35,8 @@ struct AppState {
     Mode mode;
     InputID focusedInput;
     PanelID activePanel = PanelID::Tasks;
+    // whether the task dump is shown in place of the tasks
+    bool isDumpShown = false;
     // whether a todo is open in the detail view
     bool isDetailOpen = false;
     bool isHelpOpen = false;

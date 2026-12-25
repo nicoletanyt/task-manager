@@ -1,4 +1,5 @@
 #include "calendar.hpp"
+#include "dump.hpp"
 #include "googlesync.hpp"
 #include "notification.hpp"
 #include "shared.hpp"
@@ -70,9 +71,19 @@ int main() {
 
     Component calendar = CreateCalendarView(state);
     shared_ptr<TaskView> tasks = CreateTaskView(state);
+    shared_ptr<DumpView> dump = CreateDumpView(state, "../data/dump.txt");
+
+    // the tasks and the task dump share the same place, so going to one of them
+    // also shows it
+    auto goToPanel = [&](PanelID panel) {
+        state.activePanel = panel;
+        if (panel == PanelID::Tasks || panel == PanelID::Dump)
+            state.isDumpShown = panel == PanelID::Dump;
+    };
+
     Component timeline = CreateTimelineView(state, [&](const Todo *todo) {
         tasks->openTask(todo);
-        state.activePanel = PanelID::Tasks;
+        goToPanel(PanelID::Tasks);
     });
     Component notification = CreateNotificationView(state);
 
@@ -80,7 +91,7 @@ int main() {
     // left, whatever the size of the terminal
     Component component = Renderer(
         Container::Horizontal(
-            {Container::Vertical({calendar, timeline}), tasks}),
+            {Container::Vertical({calendar, timeline}), tasks, dump}),
         [&] {
             return hbox({
                 vbox({
@@ -88,7 +99,7 @@ int main() {
                     timeline->Render() |
                         size(HEIGHT, EQUAL, contentHeight() - calendarHeight()),
                 }) | size(WIDTH, EQUAL, leftPanelWidth()),
-                tasks->Render() | flex,
+                (state.isDumpShown ? dump->Render() : tasks->Render()) | flex,
             });
         });
 
@@ -126,7 +137,8 @@ int main() {
         const vector<pair<PanelID, Component>> panels = {
             {PanelID::Calendar, calendar},
             {PanelID::Timeline, timeline},
-            {PanelID::Tasks, tasks}};
+            state.isDumpShown ? pair<PanelID, Component>{PanelID::Dump, dump}
+                              : pair<PanelID, Component>{PanelID::Tasks, tasks}};
         size_t activeIndex = 0;
         while (panels[activeIndex].first != state.activePanel)
             activeIndex++;
@@ -143,7 +155,8 @@ int main() {
             active->OnEvent(event);
         } else if (event == Event::q) {
             // stay open if saving fails, so that nothing is lost silently
-            if (writeToFile(state.filename, state.todos))
+            bool areTodosSaved = writeToFile(state.filename, state.todos);
+            if (dump->save() && areTodosSaved)
                 app.Exit();
             else
                 state.notification.show(
@@ -152,17 +165,22 @@ int main() {
         } else if (event == Event::Character("?")) {
             state.isHelpOpen = true;
         } else if (event == Event::Tab) {
-            state.activePanel = panels[(activeIndex + 1) % panels.size()].first;
+            goToPanel(panels[(activeIndex + 1) % panels.size()].first);
         } else if (event == Event::TabReverse) {
-            state.activePanel =
-                panels[(activeIndex + panels.size() - 1) % panels.size()].first;
+            goToPanel(
+                panels[(activeIndex + panels.size() - 1) % panels.size()].first);
         } else if (event == Event::Character("1") ||
-                   event == Event::Character("2") ||
-                   event == Event::Character("3")) {
-            state.activePanel = panels[event.character()[0] - '1'].first;
+                   event == Event::Character("2")) {
+            goToPanel(panels[event.character()[0] - '1'].first);
+        } else if (event == Event::Character("3")) {
+            goToPanel(PanelID::Tasks);
+        } else if (event == Event::Character("4")) {
+            goToPanel(state.isDumpShown ? PanelID::Tasks : PanelID::Dump);
         } else if (event == Event::w) {
-            // saving is the same from every panel
+            // saving is the same from every panel. The dump is saved already,
+            // unless that failed
             tasks->OnEvent(event);
+            dump->save();
         } else if (event == Event::r) {
             googleSync.refresh();
         } else {
@@ -178,7 +196,7 @@ int main() {
         // not while typing, since the inputs are at the bottom too
         Element message = state.mode == Mode::Insert ? emptyElement()
                                                      : notification->Render();
-        Element help = state.isHelpOpen ? keyHelp() | center : emptyElement();
+        Element help = state.isHelpOpen ? keyHelp(state) | center : emptyElement();
         return vbox({dbox({content, message, help}) | flex,
                      statusBar(state), separatorEmpty()}) |
                color(theme::TEXT);

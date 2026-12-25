@@ -26,6 +26,7 @@ Element statusBar(const AppState &state) {
     bool isConfirming = state.mode == Mode::Confirm;
     bool isCalendar = state.activePanel == PanelID::Calendar;
     bool isTimeline = state.activePanel == PanelID::Timeline;
+    bool isDump = state.activePanel == PanelID::Dump;
 
     // the most important ones first
     vector<KeyHint> hints, fixedHints;
@@ -43,6 +44,12 @@ Element statusBar(const AppState &state) {
         hints = {{"j/k", "session"}, {"↑/↓", "scroll"}, {"h/l", "day"},
                  {"t", "today"},     {"enter", "open"}, {"e", "edit"},
                  {"d", "remove"}};
+    } else if (isDump) {
+        hints = {{"a", "add"},
+                 {"e", "edit"},
+                 {"x", "check"},
+                 {"d", "delete"},
+                 {"j/k", "move"}};
     } else {
         hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
@@ -54,8 +61,11 @@ Element statusBar(const AppState &state) {
                                    {"enter", "fold"}});
     }
     if (state.mode == Mode::Normal) {
-        fixedHints = {{"tab", isCalendar   ? "timeline"
-                              : isTimeline ? "tasks"
+        string otherPanel = state.isDumpShown ? "tasks" : "dump";
+        string shownPanel = state.isDumpShown ? "dump" : "tasks";
+        fixedHints = {{"4", otherPanel},
+                      {"tab", isCalendar   ? "timeline"
+                              : isTimeline ? shownPanel
                                            : "calendar"},
                       {"?", "keys"},
                       {"q", "quit"}};
@@ -101,7 +111,7 @@ static Element keyGroup(const string &title, const vector<KeyHint> &hints) {
     return vbox(lines);
 }
 
-Element keyHelp() {
+Element keyHelp(const AppState &state) {
     Element tasks = keyGroup("Tasks", {{"j/k", "move down or up"},
                                        {"a", "add a task"},
                                        {"i", "add a subtask"},
@@ -112,6 +122,13 @@ Element keyHelp() {
                                        {"enter", "fold or unfold"},
                                        {"]", "open the details"},
                                        {"[", "go back"}});
+    // in the same place as the tasks, like the panel itself
+    if (state.isDumpShown)
+        tasks = keyGroup("Task dump", {{"j/k", "move down or up"},
+                                       {"a", "add items"},
+                                       {"e", "edit"},
+                                       {"x", "check or uncheck"},
+                                       {"d", "delete"}});
     Element timeline = keyGroup("Timeline", {{"j/k", "change session"},
                                              {"↑/↓", "scroll"},
                                              {"h/l", "change day"},
@@ -133,6 +150,7 @@ Element keyHelp() {
         separatorEmpty(),
         keyGroup("App", {{"tab", "change panel"},
                          {"1/2/3", "go to a panel"},
+                         {"4", "tasks or task dump"},
                          {"w", "save"},
                          {"r", "sync Google Calendar"},
                          {"q", "save and quit"},
