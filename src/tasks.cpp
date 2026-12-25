@@ -1,57 +1,15 @@
 #include "tasks.hpp"
 #include "file.hpp"
-#include "ftxui/dom/elements.hpp"
-#include "shared.hpp"
+#include "taskfile.hpp"
+#include "taskstyle.hpp"
 #include "theme.hpp"
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_options.hpp>
 #include <ftxui/dom/elements.hpp>
-#include <sstream>
 #include <string>
 #include <vector>
-
-static const TaskStatus ALL_STATUSES[] = {TaskStatus::Todo, TaskStatus::Doing,
-                                          TaskStatus::Done};
-
-// checkbox before the title in the file
-static string statusPrefix(TaskStatus status) {
-    switch (status) {
-    case TaskStatus::Doing:
-        return "[~] ";
-    case TaskStatus::Done:
-        return "[x] ";
-    default:
-        return "[ ] ";
-    }
-}
-
-Element statusIcon(TaskStatus status) {
-    switch (status) {
-    case TaskStatus::Doing:
-        return text("◐ ") | color(theme::DOING);
-    case TaskStatus::Done:
-        return text("✓ ") | color(theme::SUCCESS);
-    default:
-        return text("○ ") | color(theme::MUTED);
-    }
-}
-
-static bool isBlank(const string &value) {
-    return value.find_first_not_of(" \t") == string::npos;
-}
-
-// counts the todos and all of their subtasks
-static void countTodos(const vector<Todo> &todos, int &done, int &total) {
-    for (const Todo &todo : todos) {
-        total++;
-        if (todo.status == TaskStatus::Done)
-            done++;
-        countTodos(todo.subtasks, done, total);
-    }
-}
 
 // only counts the direct subtasks
 static string subtaskProgress(const Todo &todo) {
@@ -59,80 +17,6 @@ static string subtaskProgress(const Todo &todo) {
         todo.subtasks.begin(), todo.subtasks.end(),
         [](const Todo &sub) { return sub.status == TaskStatus::Done; });
     return to_string(done) + "/" + to_string(todo.subtasks.size());
-}
-
-string dateFieldLabel(DateField field) {
-    switch (field) {
-    case DateField::Assigned:
-        return "assigned";
-    case DateField::Target:
-        return "target";
-    default:
-        return "due";
-    }
-}
-
-Color dateFieldColor(DateField field) {
-    switch (field) {
-    case DateField::Assigned:
-        return theme::ASSIGNED;
-    case DateField::Target:
-        return theme::TARGET;
-    default:
-        return theme::DUE;
-    }
-}
-
-string dateFieldIcon(DateField field) {
-    switch (field) {
-    case DateField::Assigned:
-        return icons::ASSIGNED;
-    case DateField::Target:
-        return icons::TARGET;
-    default:
-        return icons::DUE;
-    }
-}
-
-vector<Session> getSessions(const Todo &todo, DateField field) {
-    if (field == DateField::Assigned)
-        return todo.sessions;
-    const optional<Date> &date =
-        field == DateField::Target ? todo.targetDate : todo.dueDate;
-    return date ? vector<Session>{{*date}} : vector<Session>{};
-}
-
-vector<Date> getDates(const Todo &todo, DateField field) {
-    vector<Date> dates;
-    for (const Session &session : getSessions(todo, field))
-        dates.push_back(session.date);
-    // the sessions are in order already
-    dates.erase(unique(dates.begin(), dates.end()), dates.end());
-    return dates;
-}
-
-bool setSessions(Todo &todo, DateField field, vector<Session> sessions) {
-    sort(sessions.begin(), sessions.end());
-    sessions.erase(unique(sessions.begin(), sessions.end()), sessions.end());
-
-    if (field == DateField::Assigned) {
-        todo.sessions = sessions;
-        return true;
-    }
-    if (sessions.size() > 1 || (!sessions.empty() && sessions[0].time))
-        return false;
-    optional<Date> &date =
-        field == DateField::Target ? todo.targetDate : todo.dueDate;
-    date = sessions.empty() ? nullopt : optional<Date>(sessions[0].date);
-    return true;
-}
-
-// on its own line in the file, below a todo with priority
-static const string PRIORITY_LINE = "@priority";
-
-// shown before the dates of a field in the file
-static string datePrefix(DateField field) {
-    return "@" + dateFieldLabel(field) + " ";
 }
 
 TaskView::TaskView(std::vector<Todo> &todos, Mode &mode,
@@ -145,13 +29,8 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode,
       _prompt(Make<TextPrompt>(mode)) {
     Add(_prompt);
 
-    // load todos
-    if (loadFromFile())
-        _notification.show(NotificationType::Success, "Todos loaded");
-    else
-        _notification.show(NotificationType::Error,
-                           "Could not load " + this->filename);
-};
+    load();
+}
 
 // asks before deleting, since the subtasks are deleted too
 Element TaskView::deleteConfirmation(const Todo &todo) {
@@ -373,19 +252,6 @@ void TaskView::saveTitle() {
     _prompt->close();
 }
 
-// removes the target and its subtasks, wherever it is nested
-static bool removeTodo(vector<Todo> &todos, const Todo *target) {
-    for (size_t i = 0; i < todos.size(); i++) {
-        if (&todos[i] == target) {
-            todos.erase(todos.begin() + i);
-            return true;
-        }
-        if (removeTodo(todos[i].subtasks, target))
-            return true;
-    }
-    return false;
-}
-
 void TaskView::deleteTodo() {
     Todo *todo = selectedTodo();
     if (todo == nullptr)
@@ -428,18 +294,6 @@ void TaskView::saveDates(DateField field) {
         }
     }
     _prompt->close();
-}
-
-// finds the index at each level of nesting that leads to the target
-static bool findPath(const vector<Todo> &todos, const Todo *target,
-                     vector<int> &path) {
-    for (size_t i = 0; i < todos.size(); i++) {
-        path.push_back(i);
-        if (&todos[i] == target || findPath(todos[i].subtasks, target, path))
-            return true;
-        path.pop_back();
-    }
-    return false;
 }
 
 void TaskView::openDetails() {
@@ -514,36 +368,6 @@ Todo *TaskView::selectedTodo() {
     if (selectedIndex < 0 || selectedIndex >= (int)rows.size())
         return nullptr;
     return rows[selectedIndex].todo;
-}
-
-vector<Row> getVisibleRows(vector<Todo> &todos, int depth) {
-    vector<Row> rows;
-    for (Todo &todo : todos) {
-        rows.push_back({&todo, depth});
-        if (todo.opened && todo.subtasks.size() > 0) {
-            vector<Row> sub = getVisibleRows(todo.subtasks, depth + 1);
-            rows.insert(rows.end(), sub.begin(), sub.end());
-        }
-    }
-    return rows;
-}
-
-bool isOverdue(const Todo &todo, DateField field, const Date &today) {
-    return field == DateField::Due && todo.dueDate && *todo.dueDate < today &&
-           todo.status != TaskStatus::Done;
-}
-
-string dateLabel(const Todo &todo, DateField field, const Date &today) {
-    return isOverdue(todo, field, today) ? "overdue" : dateFieldLabel(field);
-}
-
-Color dateColor(const Todo &todo, DateField field, const Date &today) {
-    return isOverdue(todo, field, today) ? theme::ERROR : dateFieldColor(field);
-}
-
-string dateIcon(const Todo &todo, DateField field, const Date &today) {
-    return isOverdue(todo, field, today) ? icons::OVERDUE
-                                         : dateFieldIcon(field);
 }
 
 // one element per date and per time, so that they can wrap
@@ -740,108 +564,25 @@ Element TaskView::taskList(const vector<Row> &rows) {
     return vbox(elements) | yframe | yflex_shrink;
 }
 
-// reads a line of dates into the todo. Returns false if it isn't a valid one.
-static bool loadDates(Todo &todo, const string &line) {
-    for (DateField field : ALL_DATE_FIELDS) {
-        string prefix = datePrefix(field);
-        if (line.rfind(prefix, 0) != 0)
-            continue;
-
-        string error;
-        optional<vector<Session>> sessions = parseSessions(
-            line.substr(prefix.size()), parseDate, nullopt, error);
-        return sessions && !sessions->empty() &&
-               setSessions(todo, field, *sessions);
+void TaskView::load() {
+    optional<string> content = loadFile(filename);
+    _canSave = content.has_value();
+    if (!content) {
+        _notification.show(NotificationType::Error,
+                           "Could not load " + filename);
+        return;
     }
-    return false;
-}
-
-bool TaskView::loadFromFile() {
-    ifstream file(filename);
-    string line;
-    Todo *lastTodo = nullptr;
-
-    if (!file.is_open()) {
-        // there is nothing to lose when there is no file yet
-        error_code error;
-        _canSave = !filesystem::exists(filename, error) && !error;
-        return false;
+    // Without a file there are no todos yet. Without its folder, the app was
+    // likely started from the wrong place.
+    error_code error;
+    filesystem::path folder = filesystem::absolute(filename).parent_path();
+    if (!filesystem::is_directory(folder, error)) {
+        _notification.show(NotificationType::Error,
+                           "There is no folder for " + filename);
+        return;
     }
-
-    while (getline(file, line)) {
-        if (line == "\n")
-            continue;
-        int depth = 0;
-        for (int i = 0; i < (int)line.size(); i++) {
-            if (line[i] != '\t') {
-                depth = i + 1;
-                break;
-            }
-        }
-        if (depth == 0)
-            continue;
-
-        line = line.substr(depth - 1, line.size());
-
-        // a note belongs to the todo above it
-        if (lastTodo != nullptr && line.rfind("> ", 0) == 0) {
-            lastTodo->statusNote = line.substr(2);
-            continue;
-        }
-
-        if (lastTodo != nullptr && line == PRIORITY_LINE) {
-            lastTodo->isPriority = true;
-            continue;
-        }
-
-        // so do its dates. Invalid ones load as a plain title below, so that
-        // they are visible and don't get lost on the next save
-        if (lastTodo != nullptr && loadDates(*lastTodo, line))
-            continue;
-
-        // lines without a checkbox are plain titles that are still to do
-        Todo todo = {.title = line};
-        for (TaskStatus status : ALL_STATUSES) {
-            string prefix = statusPrefix(status);
-            if (line.rfind(prefix, 0) == 0) {
-                todo.status = status;
-                todo.title = line.substr(prefix.size());
-                break;
-            }
-        }
-
-        // walk down the last todo of each level to find the parent
-        vector<Todo> *siblings = &_todos;
-        for (int i = 0; i < depth - 1 && !siblings->empty(); i++) {
-            siblings = &siblings->back().subtasks;
-        }
-        siblings->push_back(todo);
-        lastTodo = &siblings->back();
-    }
-
-    _canSave = !file.bad();
-    return _canSave;
-}
-
-// one line per todo, with a leading tab for each level of nesting. A status
-// note goes on its own line below, one level deeper and starting with "> ",
-// followed by one for its priority and a line for each kind of date that is set, such as "@due "
-static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
-    for (const Todo &todo : todos) {
-        out << string(depth, '\t') << statusPrefix(todo.status) << todo.title
-            << "\n";
-        if (!todo.statusNote.empty())
-            out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
-        if (todo.isPriority)
-            out << string(depth + 1, '\t') << PRIORITY_LINE << "\n";
-        for (DateField field : ALL_DATE_FIELDS) {
-            vector<Session> sessions = getSessions(todo, field);
-            if (!sessions.empty())
-                out << string(depth + 1, '\t') << datePrefix(field)
-                    << joinSessions(sessions) << "\n";
-        }
-        writeTodos(out, todo.subtasks, depth + 1);
-    }
+    _todos = parseTodos(*content);
+    _notification.show(NotificationType::Success, "Todos loaded");
 }
 
 bool TaskView::save() {
@@ -852,9 +593,7 @@ bool TaskView::save() {
         return false;
     }
 
-    ostringstream content;
-    writeTodos(content, _todos, 0);
-    bool isWritten = writeFileAtomically(filename, content.str());
+    bool isWritten = writeFileAtomically(filename, formatTodos(_todos));
     if (isWritten)
         _notification.show(NotificationType::Success, "Todos saved");
     else

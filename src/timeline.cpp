@@ -1,5 +1,6 @@
 #include "timeline.hpp"
 #include "process.hpp"
+#include "taskstyle.hpp"
 #include <algorithm>
 #include <ftxui/screen/string.hpp>
 

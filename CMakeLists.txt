@@ -20,6 +20,9 @@ target_sources(main PRIVATE
     src/file.cpp
     src/google.cpp
     src/googlesync.cpp
+    src/todo.cpp
+    src/taskfile.cpp
+    src/taskstyle.cpp
     src/tasks.cpp
     src/dump.cpp
     src/shared.cpp
@@ -38,3 +41,17 @@ target_link_libraries(main
   PRIVATE ftxui::dom
   PRIVATE ftxui::component
 )
+
+# Only built and run by "cmake --build build --target check". These don't link to
+# FTXUI, so that the tasks and their file can't start to depend on it.
+add_executable(tests EXCLUDE_FROM_ALL
+    tests/tests.cpp
+    src/todo.cpp
+    src/taskfile.cpp
+    src/file.cpp
+    src/date.cpp
+)
+target_compile_features(tests PRIVATE cxx_std_20)
+target_compile_options(tests PRIVATE -Wall -Wextra)
+target_include_directories(tests PRIVATE src)
+add_custom_target(check COMMAND tests)

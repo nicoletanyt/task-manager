@@ -1,6 +1,6 @@
 #pragma once
 
-#include "date.hpp"
+#include "shared.hpp"
 #include "textprompt.hpp"
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
@@ -12,38 +12,6 @@
 #include <vector>
 using namespace ftxui;
 using namespace std;
-
-enum class Mode;
-enum class PanelID;
-struct AppState;
-struct Notification;
-
-enum class TaskStatus { Todo, Doing, Done };
-
-enum class DateField { Assigned, Target, Due };
-const DateField ALL_DATE_FIELDS[] = {DateField::Assigned, DateField::Target,
-                                     DateField::Due};
-
-struct Todo {
-    std::string title;
-    TaskStatus status = TaskStatus::Todo;
-    // independent of the status, so it is kept when the todo is done
-    bool isPriority = false;
-    // kept when the todo is done, but only shown while it isn't
-    std::string statusNote = "";
-    bool opened = false;
-    std::vector<Todo> subtasks = {};
-    // when to work on it, in order and without duplicates
-    std::vector<Session> sessions = {};
-    // personal deadline, ideally before the due date
-    std::optional<Date> targetDate = std::nullopt;
-    std::optional<Date> dueDate = std::nullopt;
-};
-
-struct Row {
-    Todo *todo;
-    int depth;
-};
 
 // a todo that is open in the detail view
 struct DetailView {
@@ -66,9 +34,8 @@ class TaskView : public ftxui::ComponentBase {
     // file that couldn't be read, so that it is never replaced.
     bool save();
 
-    vector<Todo> &_todos;
-
   private:
+    vector<Todo> &_todos;
     Mode &_mode;
     const PanelID &_activePanel;
     bool &_isDetailOpen;
@@ -116,26 +83,7 @@ class TaskView : public ftxui::ComponentBase {
     void startEditingDates(DateField field);
     void saveDates(DateField field);
 
-    bool loadFromFile();
+    void load();
 };
 
-string dateFieldLabel(DateField field);
-Color dateFieldColor(DateField field);
-string dateFieldIcon(DateField field);
-// the same as above, except for a due date that has passed
-bool isOverdue(const Todo &todo, DateField field, const Date &today);
-string dateLabel(const Todo &todo, DateField field, const Date &today);
-Color dateColor(const Todo &todo, DateField field, const Date &today);
-string dateIcon(const Todo &todo, DateField field, const Date &today);
-// Only assigned dates can have times, and more than one session
-vector<Session> getSessions(const Todo &todo, DateField field);
-// the days of the sessions, without duplicates
-vector<Date> getDates(const Todo &todo, DateField field);
-// replaces the sessions of a field, where none clears it. Returns false if the
-// field can't hold them.
-bool setSessions(Todo &todo, DateField field, vector<Session> sessions);
-Element statusIcon(TaskStatus status);
-
 shared_ptr<TaskView> CreateTaskView(AppState &state);
-
-vector<Row> getVisibleRows(vector<Todo> &todos, int depth);

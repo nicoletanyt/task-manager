@@ -2,8 +2,22 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <filesystem>
+#include <fstream>
 #include <sys/stat.h>
 #include <unistd.h>
+
+optional<string> loadFile(const string &path) {
+    ifstream file(path);
+    if (!file.is_open()) {
+        error_code error;
+        bool isMissing = !filesystem::exists(path, error) && !error;
+        return isMissing ? optional<string>("") : nullopt;
+    }
+    string content, line;
+    while (getline(file, line))
+        content += line + "\n";
+    return file.bad() ? nullopt : optional<string>(content);
+}
 
 bool writeFileAtomically(const string &path, const string &content,
                          bool isPrivate) {

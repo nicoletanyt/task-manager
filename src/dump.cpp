@@ -1,28 +1,21 @@
 #include "dump.hpp"
 #include "file.hpp"
+#include "taskfile.hpp"
+#include "taskstyle.hpp"
 #include "theme.hpp"
 #include <algorithm>
-#include <filesystem>
 #include <ftxui/component/app.hpp>
-#include <fstream>
-
-// checkboxes before the title in the file, the same as for todos
-static const string TODO_PREFIX = "[ ] ";
-static const string DONE_PREFIX = "[x] ";
-// on its own line, below an item with priority
-static const string PRIORITY_LINE = "\t@priority";
-
-static bool isBlank(const string &value) {
-    return value.find_first_not_of(" \t\r") == string::npos;
-}
 
 DumpView::DumpView(AppState &state, string filename)
     : _state(state), _filename(filename),
       _prompt(Make<TextPrompt>(state.mode)) {
     Add(_prompt);
 
-    _isLoaded = load();
-    if (!_isLoaded)
+    optional<string> content = loadFile(_filename);
+    _isLoaded = content.has_value();
+    if (_isLoaded)
+        _items = parseDump(*content);
+    else
         _state.notification.show(NotificationType::Error,
                                  "Could not load " + _filename);
 }
@@ -169,51 +162,12 @@ void DumpView::itemsChanged() {
     save();
 }
 
-// one line per item, and one below it if it has priority. Without a file, the dump is just empty.
-bool DumpView::load() {
-    ifstream file(_filename);
-    if (!file.is_open()) {
-        error_code error;
-        return !filesystem::exists(_filename, error) && !error;
-    }
-
-    string line;
-    while (getline(file, line)) {
-        if (isBlank(line))
-            continue;
-        if (!_items.empty() && line == PRIORITY_LINE) {
-            _items.back().isPriority = true;
-            continue;
-        }
-        // lines without a checkbox are plain titles that are still to do
-        DumpItem item = {.title = line};
-        for (const string &prefix : {TODO_PREFIX, DONE_PREFIX}) {
-            if (line.rfind(prefix, 0) == 0) {
-                item.title = line.substr(prefix.size());
-                item.isDone = prefix == DONE_PREFIX;
-                break;
-            }
-        }
-        _items.push_back(item);
-    }
-    return !file.bad();
-}
-
 bool DumpView::save() {
     if (!_hasChanges)
         return true;
 
-    bool isWritten = false;
-    if (_isLoaded) {
-        string content;
-        for (const DumpItem &item : _items) {
-            content += (item.isDone ? DONE_PREFIX : TODO_PREFIX) + item.title +
-                       "\n";
-            if (item.isPriority)
-                content += PRIORITY_LINE + "\n";
-        }
-        isWritten = writeFileAtomically(_filename, content);
-    }
+    bool isWritten =
+        _isLoaded && writeFileAtomically(_filename, formatDump(_items));
 
     if (isWritten)
         _hasChanges = false;

@@ -1,5 +1,5 @@
 #include "calendar.hpp"
-#include "shared.hpp"
+#include "taskstyle.hpp"
 #include <algorithm>
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
