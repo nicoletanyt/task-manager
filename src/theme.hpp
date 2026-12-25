@@ -53,12 +53,3 @@ inline const string OVERDUE = "\uf071";  // warning
 inline const string NOTE = "\uf249";     // sticky note
 inline const string LOCATION = "\uf041"; // map marker
 } // namespace icons
-
-// A rounded frame with the title on the left of its top border, and optional
-// info on the right. Doesn't add any padding around the content.
-Element panel(const string &title, const string &info, Element content,
-              Color frame = theme::BORDER);
-
-// A labelled input between two rules. An error turns it red and is shown below.
-Element inputField(const string &label, Element input,
-                   const string &error = "");

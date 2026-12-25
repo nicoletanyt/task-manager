@@ -1,6 +1,6 @@
 #include "notification.hpp"
 #include "shared.hpp"
-#include "theme.hpp"
+#include "widgets.hpp"
 #include <ftxui/component/animation.hpp>
 
 // errors stay longer, since they usually need to be acted on

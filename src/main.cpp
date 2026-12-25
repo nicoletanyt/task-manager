@@ -61,7 +61,6 @@ int main() {
     AppState state = {
         .todos = {},
         .mode = Mode::Normal,
-        .filename = "../data/todo.txt",
     };
     updateClock(state);
     state.chosenDay = state.today;
@@ -69,7 +68,7 @@ int main() {
     auto app = App::Fullscreen();
 
     Component calendar = CreateCalendarView(state);
-    shared_ptr<TaskView> tasks = CreateTaskView(state);
+    shared_ptr<TaskView> tasks = CreateTaskView(state, "../data/todo.txt");
     shared_ptr<DumpView> dump = CreateDumpView(state, "../data/dump.txt");
 
     // the tasks and the task dump share the same place, so going to one of them

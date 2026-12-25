@@ -29,6 +29,7 @@ target_sources(main PRIVATE
     src/notification.cpp
     src/date.cpp
     src/theme.cpp
+    src/widgets.cpp
     src/textprompt.cpp
     src/statusbar.cpp
 )

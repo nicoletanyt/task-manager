@@ -1,6 +1,6 @@
 #include "textprompt.hpp"
 #include "shared.hpp"
-#include "theme.hpp"
+#include "widgets.hpp"
 #include <ftxui/component/component.hpp>
 
 TextPrompt::TextPrompt(Mode &mode) : _mode(mode) {

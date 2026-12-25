@@ -27,7 +27,6 @@ struct AppState {
     // whether a todo is open in the detail view
     bool isDetailOpen = false;
     bool isHelpOpen = false;
-    string filename;
     Notification notification = {};
     // the calendars from calendar.json, for their names and colors
     vector<CalendarSource> calendars = {};

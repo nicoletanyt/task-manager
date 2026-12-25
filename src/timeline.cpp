@@ -1,8 +1,11 @@
 #include "timeline.hpp"
 #include "process.hpp"
 #include "taskstyle.hpp"
+#include "widgets.hpp"
 #include <algorithm>
 #include <ftxui/screen/string.hpp>
+
+const string TITLE = "[2] timeline";
 
 const int MINUTES_PER_ROW = 30;
 const int ROWS = MINUTES_IN_DAY / MINUTES_PER_ROW;
@@ -308,7 +311,8 @@ void TimelineView::removeSession(const TimeBlock &block) {
 void TimelineView::scroll(const vector<TimeBlock> &blocks, int rows) {
     // The view stops at both ends of the day, and so does the middle row.
     // Otherwise, scrolling back would do nothing at first.
-    int height = min(contentHeight() - calendarHeight() - 2, ROWS);
+    int height = min(contentHeight() - calendarHeight() - 2 * PANEL_BORDER,
+                     ROWS);
     int first = (height - 1) / 2;
     int last = ROWS - height + first;
     int current = max(first, min(scrollRow(blocks), last));
@@ -341,7 +345,7 @@ string TimelineView::summary(const vector<TimeBlock> &blocks) const {
             minutes += block.time.end - block.time.start;
     }
     // leave out the details when they would cover the title of the panel
-    int available = leftPanelWidth() - string_width("╭─┐[2] timeline┌┐┌─╮");
+    int available = panelInfoWidth(TITLE, leftPanelWidth());
     for (const string &details :
          {minutes > 0  ? formatDuration(minutes) + " scheduled"
           : events > 0 ? to_string(events) + (events == 1 ? " event" : " events")
@@ -510,8 +514,9 @@ Element TimelineView::OnRender() {
     vector<TimeBlock> blocks = getBlocks();
     updateSelection(blocks);
 
-    // without the border and the space beside it
-    int width = max(leftPanelWidth() - 4 - LABEL_WIDTH, 1);
+    int width = max(leftPanelWidth() - 2 * (PANEL_BORDER + PANEL_PADDING) -
+                        LABEL_WIDTH,
+                    1);
     Elements day;
     int row = 0;
     for (const BlockGroup &group : groupBlocks(blocks)) {
@@ -526,10 +531,8 @@ Element TimelineView::OnRender() {
             focusPosition(0, scrollRow(blocks)) | yframe | flex,
         _prompt->Render(),
     });
-    return panel("[2] timeline", summary(blocks),
-                 hbox({text(" "), content | flex, text(" ")}),
-                 _state.activePanel == PanelID::Timeline ? theme::ACCENT
-                                                         : theme::BORDER);
+    return viewPanel(TITLE, summary(blocks), content,
+                     _state.activePanel == PanelID::Timeline);
 }
 
 Component CreateTimelineView(AppState &state,

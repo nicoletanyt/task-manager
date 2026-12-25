@@ -2,7 +2,7 @@
 #include "file.hpp"
 #include "taskfile.hpp"
 #include "taskstyle.hpp"
-#include "theme.hpp"
+#include "widgets.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <ftxui/component/component.hpp>
@@ -19,14 +19,9 @@ static string subtaskProgress(const Todo &todo) {
     return to_string(done) + "/" + to_string(todo.subtasks.size());
 }
 
-TaskView::TaskView(std::vector<Todo> &todos, Mode &mode,
-                   const PanelID &activePanel, bool &isDetailOpen,
-                   string filename, Notification &notification,
-                   const Date &today, const Date &chosenDay)
-    : _todos(todos), _mode(mode), _activePanel(activePanel),
-      _isDetailOpen(isDetailOpen), filename(filename),
-      _notification(notification), _today(today), _chosenDay(chosenDay),
-      _prompt(Make<TextPrompt>(mode)) {
+TaskView::TaskView(AppState &state, string filename)
+    : _state(state), _filename(filename),
+      _prompt(Make<TextPrompt>(state.mode)) {
     Add(_prompt);
 
     load();
@@ -43,13 +38,10 @@ Element TaskView::deleteConfirmation(const Todo &todo) {
                              (total == 1 ? " subtask" : " subtasks")) |
                         color(theme::MUTED));
     lines.push_back(separatorEmpty());
-    lines.push_back(hbox({text("y") | color(theme::KEY), text(" yes   "),
-                          text("n") | color(theme::KEY), text(" no")}) |
-                    color(theme::MUTED));
+    lines.push_back(hbox(
+        {keyHint("y", "yes"), text("   "), keyHint("n", "no")}));
 
-    return panel("delete task?", "",
-                 hbox({text(" "), vbox(lines) | flex, text(" ")}),
-                 theme::ERROR) |
+    return panel("delete task?", "", padded(vbox(lines)), theme::ERROR) |
            size(WIDTH, GREATER_THAN, 24) | size(WIDTH, LESS_THAN, 50) |
            clear_under;
 }
@@ -67,21 +59,20 @@ Element TaskView::OnRender() {
     });
 
     int done = 0, total = 0;
-    countTodos(_todos, done, total);
-    Element view = panel(
-        isDetailView ? "[3] task details" : "[3] tasks",
-        to_string(done) + "/" + to_string(total) + " done",
-        hbox({text(" "), content | flex, text(" ")}),
-        _activePanel == PanelID::Tasks ? theme::ACCENT : theme::BORDER);
+    countTodos(_state.todos, done, total);
+    Element view =
+        viewPanel(isDetailView ? "[3] task details" : "[3] tasks",
+                  to_string(done) + "/" + to_string(total) + " done", content,
+                  _state.activePanel == PanelID::Tasks);
 
     Todo *todo = selectedTodo();
-    if (_mode != Mode::Confirm || todo == nullptr)
+    if (_state.mode != Mode::Confirm || todo == nullptr)
         return view;
     return dbox({view, deleteConfirmation(*todo) | center});
 }
 
 bool TaskView::OnEvent(Event event) {
-    switch (_mode) {
+    switch (_state.mode) {
     case Mode::Normal: {
         if (event == Event::a) {
             startAddingTodo();
@@ -121,7 +112,7 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::d) {
             if (selectedTodo() != nullptr)
-                _mode = Mode::Confirm;
+                _state.mode = Mode::Confirm;
             return true;
         } else if (event == Event::A) {
             startEditingDates(DateField::Assigned);
@@ -141,9 +132,9 @@ bool TaskView::OnEvent(Event event) {
     case Mode::Confirm: {
         if (event == Event::y) {
             deleteTodo();
-            _mode = Mode::Normal;
+            _state.mode = Mode::Normal;
         } else if (event == Event::n || event == Event::Escape) {
-            _mode = Mode::Normal;
+            _state.mode = Mode::Normal;
         }
         // the other keys do nothing until it is answered
         return true;
@@ -180,7 +171,7 @@ void TaskView::startAddingTodo() {
 
 void TaskView::createNewTodo() {
     // goes in the list that is shown, which is the subtasks in the detail view
-    vector<Todo> &todos = openTodo() ? openTodo()->subtasks : _todos;
+    vector<Todo> &todos = openTodo() ? openTodo()->subtasks : _state.todos;
     if (!isBlank(_prompt->text()))
         todos.push_back({.title = _prompt->text(), .opened = true});
     _prompt->close();
@@ -258,7 +249,7 @@ void TaskView::deleteTodo() {
         return;
     if (todo == openTodo())
         closeDetails();
-    removeTodo(_todos, todo);
+    removeTodo(_state.todos, todo);
 
     // the last row may be gone, so keep the selection on the list
     int lastIndex = (int)getRows().size() - 1;
@@ -282,8 +273,8 @@ void TaskView::saveDates(DateField field) {
         string error;
         optional<vector<Session>> sessions = parseSessions(
             _prompt->text(),
-            [&](const string &day) { return parseDateInput(day, _today); },
-            _chosenDay, error);
+            [&](const string &day) { return parseDateInput(day, _state.today); },
+            _state.chosenDay, error);
         if (sessions && !setSessions(*todo, field, *sessions))
             error = "Only one " + dateFieldLabel(field) +
                     " date is allowed, without a time";
@@ -301,23 +292,23 @@ void TaskView::openDetails() {
     if (todo == nullptr || todo == openTodo())
         return;
     vector<int> path;
-    findPath(_todos, todo, path);
+    findPath(_state.todos, todo, path);
     _detailViews.push_back({path, selectedIndex});
-    _isDetailOpen = true;
+    _state.isDetailOpen = true;
     selectedIndex = 0;
 }
 
 void TaskView::openTask(const Todo *todo) {
     vector<int> path;
-    if (!findPath(_todos, todo, path))
+    if (!findPath(_state.todos, todo, path))
         return;
     _detailViews = {{path, 0}};
-    _isDetailOpen = true;
+    _state.isDetailOpen = true;
     selectedIndex = 0;
 
     // going back selects it in the list, or the parent that it is folded in
     vector<Todo *> chain = openTodoChain();
-    vector<Row> rows = getVisibleRows(_todos, 1);
+    vector<Row> rows = getVisibleRows(_state.todos, 1);
     for (size_t i = 0; i < rows.size(); i++) {
         if (find(chain.begin(), chain.end(), rows[i].todo) != chain.end())
             _detailViews.back().previousIndex = i;
@@ -329,7 +320,7 @@ void TaskView::closeDetails() {
         return;
     selectedIndex = _detailViews.back().previousIndex;
     _detailViews.pop_back();
-    _isDetailOpen = !_detailViews.empty();
+    _state.isDetailOpen = !_detailViews.empty();
 }
 
 // the open todo, after all of its parents from the top level down
@@ -337,7 +328,7 @@ vector<Todo *> TaskView::openTodoChain() {
     vector<Todo *> chain;
     if (_detailViews.empty())
         return chain;
-    vector<Todo> *todos = &_todos;
+    vector<Todo> *todos = &_state.todos;
     for (int index : _detailViews.back().path) {
         chain.push_back(&(*todos)[index]);
         todos = &chain.back()->subtasks;
@@ -355,7 +346,7 @@ Todo *TaskView::openTodo() {
 vector<Row> TaskView::getRows() {
     Todo *open = openTodo();
     if (open == nullptr)
-        return getVisibleRows(_todos, 1);
+        return getVisibleRows(_state.todos, 1);
 
     vector<Row> rows = {{open, 0}};
     vector<Row> sub = getVisibleRows(open->subtasks, 1);
@@ -375,8 +366,8 @@ Elements TaskView::dateElements(const Todo &todo, DateField field) {
     Elements elements;
     vector<Session> sessions = getSessions(todo, field);
     for (size_t i = 0; i < sessions.size(); i++) {
-        Color dateTextColor = dateColor(todo, field, _today);
-        string last = formatShortDate(sessions[i].date, _today);
+        Color dateTextColor = dateColor(todo, field, _state.today);
+        string last = formatShortDate(sessions[i].date, _state.today);
         if (sessions[i].time) {
             elements.push_back(text(last + " ") | color(dateTextColor));
             last = formatTimeRange(*sessions[i].time);
@@ -407,18 +398,18 @@ Element TaskView::taskSummary(const Todo &todo) {
         // the next day it is assigned to, or the last one when all have passed
         auto next = find_if(
             sessions.begin(), sessions.end(),
-            [&](const Session &session) { return !(session.date < _today); });
+            [&](const Session &session) { return !(session.date < _state.today); });
         const Session &shown =
             next == sessions.end() ? sessions.back() : *next;
-        string date = formatShortDate(shown.date, _today);
+        string date = formatShortDate(shown.date, _state.today);
         // leave out the weekday to make room for the title
         if (Terminal::Size().dimx < 110)
             date = date.substr(date.find(' ') + 1);
         else if (shown.time)
             date += " " + formatTime(shown.time->start);
         elements.push_back(
-            text("  " + dateIcon(todo, field, _today) + " " + date) |
-            color(dateColor(todo, field, _today)));
+            text("  " + dateIcon(todo, field, _state.today) + " " + date) |
+            color(dateColor(todo, field, _state.today)));
         break;
     }
     return hbox(elements);
@@ -433,11 +424,8 @@ Element TaskView::breadcrumbs() {
     return hbox({text(" "), hflow(elements) | color(theme::MUTED) | flex});
 }
 
-// done todos are always faint, whether they have priority or not
 static Color titleColor(const Todo &todo) {
-    if (todo.status == TaskStatus::Done)
-        return theme::FAINT;
-    return todo.isPriority ? theme::PRIORITY : theme::TEXT;
+    return titleColor(todo.status == TaskStatus::Done, todo.isPriority);
 }
 
 // everything about the open todo, except for its subtasks
@@ -461,11 +449,11 @@ Element TaskView::taskDetails(const Todo &todo) {
 
     for (DateField field : ALL_DATE_FIELDS) {
         Elements dates = dateElements(todo, field);
-        elements.push_back(detail(dateIcon(todo, field, _today),
-                                  dateLabel(todo, field, _today),
+        elements.push_back(detail(dateIcon(todo, field, _state.today),
+                                  dateLabel(todo, field, _state.today),
                                   dates.empty() ? none() : hflow(dates),
-                                  dateColor(todo, field, _today),
-                                  isOverdue(todo, field, _today)
+                                  dateColor(todo, field, _state.today),
+                                  isOverdue(todo, field, _state.today)
                                       ? theme::ERROR
                                       : theme::MUTED));
     }
@@ -483,8 +471,7 @@ Element TaskView::taskDetails(const Todo &todo) {
 
 Element TaskView::subtasksHeader(const Todo &todo) {
     if (todo.subtasks.empty())
-        return text(" No subtasks yet. Press a to add one") |
-               color(theme::FAINT);
+        return emptyMessage("No subtasks yet. Press a to add one");
 
     return hbox({text(" Subtasks ") | bold, filler(),
                  text(subtaskProgress(todo) + " done ") | color(theme::MUTED)});
@@ -498,7 +485,7 @@ Element TaskView::taskItem(const Row &row, bool isSelected) {
     string arrow = todo.subtasks.empty() ? "  " : todo.opened ? "▾ " : "▸ ";
     Element title =
         paragraph(todo.title) | color(titleColor(todo));
-    if (isSelected && _activePanel == PanelID::Tasks)
+    if (isSelected && _state.activePanel == PanelID::Tasks)
         title |= bold;
 
     Elements lines = {hbox({text(indentation + arrow) | color(theme::MUTED),
@@ -516,94 +503,62 @@ Element TaskView::taskItem(const Row &row, bool isSelected) {
 
 Element TaskView::taskList(const vector<Row> &rows) {
     if (rows.empty())
-        return text(" No tasks yet. Press a to add one") | color(theme::FAINT);
+        return emptyMessage("No tasks yet. Press a to add one");
 
-    // There is one blank line between todos. The box around the selected one is
-    // drawn on the lines above and below it, so that nothing moves.
-    Elements elements;
-    bool needsGap = true;
+    vector<ListItem> items;
     for (int i = 0; i < (int)rows.size(); i++) {
         const Todo &todo = *rows[i].todo;
         bool isOpenTodo = &todo == openTodo();
-        bool isSelected = selectedIndex == i;
-        Element item = isOpenTodo ? taskDetails(todo)
-                                  : taskItem(rows[i], isSelected);
-        // the edge takes the place of the padding, so that nothing moves
-        Element edge = todo.isPriority
-                           ? separatorCharacter("▌") | color(titleColor(todo))
-                           : text(" ");
-        item = hbox({edge, item | flex, text(" ")});
-        if (todo.isPriority && todo.status != TaskStatus::Done && !isOpenTodo)
-            item |= bgcolor(theme::PRIORITY_FILL);
-        if (isSelected) {
-            item |= borderStyled(DASHED, _activePanel == PanelID::Tasks
-                                             ? theme::TEXT
-                                             : theme::BORDER);
-            item |= focus;
-        } else {
-            if (needsGap)
-                elements.push_back(separatorEmpty());
-            item = hbox({text(" "), item | flex, text(" ")});
-        }
-        // the frame below is a row taller than the list, and the last todo would
-        // stretch into it, which cuts off its bottom border
-        elements.push_back(item | notflex);
-        needsGap = !isSelected;
-
-        if (isOpenTodo) {
-            if (needsGap)
-                elements.push_back(separatorEmpty());
-            elements.push_back(subtasksHeader(todo));
-            needsGap = true;
-        }
+        items.push_back(
+            {.content = isOpenTodo ? taskDetails(todo)
+                                   : taskItem(rows[i], i == selectedIndex),
+             .isDone = todo.status == TaskStatus::Done,
+             .isPriority = todo.isPriority,
+             .canFill = !isOpenTodo,
+             .below = isOpenTodo ? subtasksHeader(todo) : nullptr});
     }
-    if (needsGap)
-        elements.push_back(separatorEmpty());
-
-    // scroll to keep the selected todo visible when the list is too tall
-    return vbox(elements) | yframe | yflex_shrink;
+    return selectableList(items, selectedIndex,
+                          _state.activePanel == PanelID::Tasks);
 }
 
 void TaskView::load() {
-    optional<string> content = loadFile(filename);
+    optional<string> content = loadFile(_filename);
     _canSave = content.has_value();
     if (!content) {
-        _notification.show(NotificationType::Error,
-                           "Could not load " + filename);
+        _state.notification.show(NotificationType::Error,
+                           "Could not load " + _filename);
         return;
     }
     // Without a file there are no todos yet. Without its folder, the app was
     // likely started from the wrong place.
     error_code error;
-    filesystem::path folder = filesystem::absolute(filename).parent_path();
+    filesystem::path folder = filesystem::absolute(_filename).parent_path();
     if (!filesystem::is_directory(folder, error)) {
-        _notification.show(NotificationType::Error,
-                           "There is no folder for " + filename);
+        _state.notification.show(NotificationType::Error,
+                           "There is no folder for " + _filename);
         return;
     }
-    _todos = parseTodos(*content);
-    _notification.show(NotificationType::Success, "Todos loaded");
+    _state.todos = parseTodos(*content);
+    _state.notification.show(NotificationType::Success, "Todos loaded");
 }
 
 bool TaskView::save() {
     if (!_canSave) {
-        _notification.show(NotificationType::Error,
-                           "Not saved, since " + filename +
+        _state.notification.show(NotificationType::Error,
+                           "Not saved, since " + _filename +
                                " could not be loaded");
         return false;
     }
 
-    bool isWritten = writeFileAtomically(filename, formatTodos(_todos));
+    bool isWritten = writeFileAtomically(_filename, formatTodos(_state.todos));
     if (isWritten)
-        _notification.show(NotificationType::Success, "Todos saved");
+        _state.notification.show(NotificationType::Success, "Todos saved");
     else
-        _notification.show(NotificationType::Error,
-                           "Could not save to " + filename);
+        _state.notification.show(NotificationType::Error,
+                           "Could not save to " + _filename);
     return isWritten;
 }
 
-shared_ptr<TaskView> CreateTaskView(AppState &state) {
-    return Make<TaskView>(state.todos, state.mode, state.activePanel,
-                          state.isDetailOpen, state.filename,
-                          state.notification, state.today, state.chosenDay);
+shared_ptr<TaskView> CreateTaskView(AppState &state, const string &filename) {
+    return Make<TaskView>(state, filename);
 }

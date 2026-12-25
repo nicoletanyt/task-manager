@@ -1,5 +1,6 @@
 #include "calendar.hpp"
 #include "taskstyle.hpp"
+#include "widgets.hpp"
 #include <algorithm>
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
@@ -33,17 +34,22 @@ static vector<DayEntry> getDayEntries(const vector<Todo> &todos,
     return entries;
 }
 
+CalendarView::CalendarView(AppState &state)
+    : _state(state), _prompt(Make<TextPrompt>(state.mode)) {
+    Add(_prompt);
+}
+
 void CalendarView::goToDate() {
     vector<string> tokens = splitDates(_prompt->text());
     optional<Date> date =
-        tokens.size() == 1 ? parseDateInput(tokens[0], _today) : nullopt;
+        tokens.size() == 1 ? parseDateInput(tokens[0], _state.today) : nullopt;
     // keep the input open, so that it can be corrected
     if (!date) {
         _prompt->setError("Not a date. Try 30/12 or fri");
         return;
     }
 
-    chosenDay = *date;
+    _state.chosenDay = *date;
     _prompt->close();
 }
 
@@ -53,39 +59,37 @@ Element CalendarView::OnRender() {
         vbox({grid(), filler()}),
         vbox({filler(), _prompt->Render() | clear_under}),
     });
-    return panel("[1] calendar",
-                 "◂ " + MONTH_NAMES[chosenDay.month - 1] + " " +
-                     to_string(chosenDay.year) + " ▸",
-                 hbox({text(" "), content | flex, text(" ")}),
-                 _activePanel == PanelID::Calendar ? theme::ACCENT
-                                                   : theme::BORDER);
+    return viewPanel("[1] calendar",
+                     "◂ " + MONTH_NAMES[_state.chosenDay.month - 1] + " " +
+                         to_string(_state.chosenDay.year) + " ▸",
+                     content, _state.activePanel == PanelID::Calendar);
 }
 
 bool CalendarView::OnEvent(Event event) {
-    switch (_mode) {
+    switch (_state.mode) {
     case Mode::Normal: {
         if (event == Event::h) {
-            chosenDay = previousDay(chosenDay);
+            _state.chosenDay = previousDay(_state.chosenDay);
             return true;
         } else if (event == Event::l) {
-            chosenDay = nextDay(chosenDay);
+            _state.chosenDay = nextDay(_state.chosenDay);
             return true;
         } else if (event == Event::j) {
             for (int i = 0; i < 7; i++)
-                chosenDay = nextDay(chosenDay);
+                _state.chosenDay = nextDay(_state.chosenDay);
             return true;
         } else if (event == Event::k) {
             for (int i = 0; i < 7; i++)
-                chosenDay = previousDay(chosenDay);
+                _state.chosenDay = previousDay(_state.chosenDay);
             return true;
         } else if (event == Event::H) {
-            chosenDay = addMonths(chosenDay, -1);
+            _state.chosenDay = addMonths(_state.chosenDay, -1);
             return true;
         } else if (event == Event::L) {
-            chosenDay = addMonths(chosenDay, 1);
+            _state.chosenDay = addMonths(_state.chosenDay, 1);
             return true;
         } else if (event == Event::t) {
-            chosenDay = _today;
+            _state.chosenDay = _state.today;
             return true;
         } else if (event == Event::g) {
             _prompt->open({.label = "go to date",
@@ -109,24 +113,24 @@ Element CalendarView::dayCell(const Date &day) {
     string number = (day.day < 10 ? "0" : "") + to_string(day.day);
     // the fill is set on the inside of the box, not on its border
     Element inside = text(number) | center;
-    if (day == _today)
+    if (day == _state.today)
         inside |= bgcolor(theme::ACCENT) | color(theme::ON_ACCENT) | bold;
-    else if (day == chosenDay)
+    else if (day == _state.chosenDay)
         inside |= bgcolor(theme::SELECTION);
     // the outline shows where the keys move from, even on top of today's fill
-    bool isCursor = day == chosenDay && _activePanel == PanelID::Calendar;
+    bool isCursor = day == _state.chosenDay && _state.activePanel == PanelID::Calendar;
     Element cell =
         inside |
         borderStyled(LIGHT, isCursor ? theme::ACCENT : theme::BORDER);
 
-    vector<DayEntry> entries = getDayEntries(_todos, day);
+    vector<DayEntry> entries = getDayEntries(_state.todos, day);
     Elements dots;
     for (DateField field : ALL_DATE_FIELDS) {
         auto entry = find_if(entries.begin(), entries.end(),
                              [&](const DayEntry &e) { return e.field == field; });
         if (entry != entries.end())
             dots.push_back(text("●") |
-                           color(dateColor(*entry->todo, field, _today)));
+                           color(dateColor(*entry->todo, field, _state.today)));
     }
     if (!dots.empty())
         cell = dbox({cell, vbox({filler(), hbox(dots) | center})});
@@ -134,7 +138,7 @@ Element CalendarView::dayCell(const Date &day) {
 }
 
 Element CalendarView::grid() {
-    int month = chosenDay.month, year = chosenDay.year;
+    int month = _state.chosenDay.month, year = _state.chosenDay.year;
 
     // as wide as a box, so that the columns line up with the days
     Elements labels;
@@ -161,7 +165,7 @@ Element CalendarView::grid() {
                        xflex);
 
     // scroll to the chosen week when the month is too tall, below the weekdays
-    int middleOfWeek = (daysBefore + chosenDay.day - 1) / 7 * 3 + 1;
+    int middleOfWeek = (daysBefore + _state.chosenDay.day - 1) / 7 * 3 + 1;
     return vbox({gridbox({labels}) | xflex,
                  gridbox(rows) | xflex | focusPosition(0, middleOfWeek) |
                      yframe | yflex_shrink}) |
@@ -169,6 +173,5 @@ Element CalendarView::grid() {
 }
 
 Component CreateCalendarView(AppState &state) {
-    return Make<CalendarView>(state.todos, state.today, state.chosenDay,
-                              state.mode, state.activePanel);
+    return Make<CalendarView>(state);
 };

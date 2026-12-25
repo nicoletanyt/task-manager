@@ -1,5 +1,5 @@
 #include "statusbar.hpp"
-#include "theme.hpp"
+#include "widgets.hpp"
 #include <ftxui/screen/string.hpp>
 #include <ftxui/screen/terminal.hpp>
 
@@ -12,9 +12,7 @@ struct KeyHint {
 };
 
 static Element drawHint(const KeyHint &hint) {
-    return hbox({text(hint.key) | color(theme::KEY), text(" " + hint.action),
-                 text("  ")}) |
-           color(theme::MUTED);
+    return hbox({keyHint(hint.key, hint.action), text("  ")});
 }
 
 static int hintWidth(const KeyHint &hint) {

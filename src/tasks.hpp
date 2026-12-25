@@ -23,9 +23,7 @@ struct DetailView {
 
 class TaskView : public ftxui::ComponentBase {
   public:
-    TaskView(std::vector<Todo> &todos, Mode &mode, const PanelID &activePanel,
-             bool &isDetailOpen, string filename, Notification &notification,
-             const Date &today, const Date &chosenDay);
+    TaskView(AppState &state, string filename);
     Element OnRender() override;
     bool OnEvent(Event event) override;
     // opens any todo in the detail view, even when its parents are folded
@@ -35,20 +33,13 @@ class TaskView : public ftxui::ComponentBase {
     bool save();
 
   private:
-    vector<Todo> &_todos;
-    Mode &_mode;
-    const PanelID &_activePanel;
-    bool &_isDetailOpen;
+    AppState &_state;
+    string _filename;
+    // false when there is a file that can't be read
+    bool _canSave = false;
     int selectedIndex = 0;
     // the last one is shown, and the list of all todos when it is empty
     vector<DetailView> _detailViews;
-    string filename;
-    // false when there is a file that can't be read
-    bool _canSave = false;
-    Notification &_notification;
-    const Date &_today;
-    // for times that are entered without a date
-    const Date &_chosenDay;
 
     // for everything that is typed
     shared_ptr<TextPrompt> _prompt;
@@ -86,4 +77,4 @@ class TaskView : public ftxui::ComponentBase {
     void load();
 };
 
-shared_ptr<TaskView> CreateTaskView(AppState &state);
+shared_ptr<TaskView> CreateTaskView(AppState &state, const string &filename);

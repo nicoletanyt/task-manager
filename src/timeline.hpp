@@ -2,7 +2,6 @@
 
 #include "shared.hpp"
 #include "textprompt.hpp"
-#include "theme.hpp"
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
 #include <ftxui/component/event.hpp>

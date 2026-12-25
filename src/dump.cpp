@@ -2,7 +2,7 @@
 #include "file.hpp"
 #include "taskfile.hpp"
 #include "taskstyle.hpp"
-#include "theme.hpp"
+#include "widgets.hpp"
 #include <algorithm>
 #include <ftxui/component/app.hpp>
 
@@ -27,60 +27,30 @@ Element DumpView::OnRender() {
 
     int done = count_if(_items.begin(), _items.end(),
                         [](const DumpItem &item) { return item.isDone; });
-    return panel("[4] task dump",
-                 to_string(done) + "/" + to_string(_items.size()) + " done",
-                 hbox({text(" "), vbox({itemList(), filler(), input}) | flex,
-                       text(" ")}),
-                 _state.activePanel == PanelID::Dump ? theme::ACCENT
-                                                     : theme::BORDER);
+    return viewPanel("[4] task dump",
+                     to_string(done) + "/" + to_string(_items.size()) + " done",
+                     vbox({itemList(), filler(), input}),
+                     _state.activePanel == PanelID::Dump);
 }
 
-// drawn like the list of tasks, with a box around the selected item that takes
-// the place of the blank lines next to it
 Element DumpView::itemList() {
     if (_items.empty())
-        return text(" Nothing here yet. Press a to dump a thought") |
-               color(theme::FAINT);
+        return emptyMessage("Nothing here yet. Press a to dump a thought");
 
     bool isActive = _state.activePanel == PanelID::Dump;
-    Elements elements;
-    bool needsGap = true;
+    vector<ListItem> rows;
     for (int i = 0; i < (int)_items.size(); i++) {
         const DumpItem &item = _items[i];
-        bool isSelected = i == _selectedIndex;
-        Color titleColor = item.isDone       ? theme::FAINT
-                           : item.isPriority ? theme::PRIORITY
-                                             : theme::TEXT;
-        Element title = paragraph(item.title) | color(titleColor);
-        if (isSelected && isActive)
+        Element title = paragraph(item.title) |
+                        color(titleColor(item.isDone, item.isPriority));
+        if (i == _selectedIndex && isActive)
             title |= bold;
-
-        // the edge takes the place of the padding, so that nothing moves
-        Element edge = item.isPriority
-                           ? separatorCharacter("▌") | color(titleColor)
-                           : text(" ");
-        Element row = hbox(
-            {edge,
-             statusIcon(item.isDone ? TaskStatus::Done : TaskStatus::Todo),
-             title | flex, text(" ")});
-        if (item.isPriority && !item.isDone)
-            row |= bgcolor(theme::PRIORITY_FILL);
-        if (isSelected) {
-            row |= borderStyled(DASHED, isActive ? theme::TEXT : theme::BORDER);
-            row |= focus;
-        } else {
-            if (needsGap)
-                elements.push_back(separatorEmpty());
-            row = hbox({text(" "), row | flex, text(" ")});
-        }
-        elements.push_back(row | notflex);
-        needsGap = !isSelected;
+        TaskStatus status = item.isDone ? TaskStatus::Done : TaskStatus::Todo;
+        rows.push_back({.content = hbox({statusIcon(status), title | flex}),
+                        .isDone = item.isDone,
+                        .isPriority = item.isPriority});
     }
-    if (needsGap)
-        elements.push_back(separatorEmpty());
-
-    // scroll to keep the selected item visible when the list is too tall
-    return vbox(elements) | yframe | yflex_shrink;
+    return selectableList(rows, _selectedIndex, isActive);
 }
 
 bool DumpView::OnEvent(Event event) {
