@@ -34,32 +34,24 @@ static vector<DayEntry> getDayEntries(const vector<Todo> &todos,
 }
 
 void CalendarView::goToDate() {
-    vector<string> tokens = splitDates(search);
+    vector<string> tokens = splitDates(_prompt->text());
     optional<Date> date =
         tokens.size() == 1 ? parseDateInput(tokens[0], _today) : nullopt;
     // keep the input open, so that it can be corrected
     if (!date) {
-        searchError = "Not a date. Try 30/12 or fri";
+        _prompt->setError("Not a date. Try 30/12 or fri");
         return;
     }
 
     chosenDay = *date;
-    search = "";
-    _mode = Mode::Normal;
+    _prompt->close();
 }
 
 Element CalendarView::OnRender() {
-    bool isSearching =
-        _mode == Mode::Insert && _focusedInput == InputID::CalendarSearch;
-    Element searchElement =
-        isSearching
-            ? inputField("go to date", _searchInput->Render(), searchError)
-            : emptyElement();
-
     // the search is drawn on top, so that the grid doesn't move
     Element content = dbox({
         vbox({grid(), filler()}),
-        vbox({filler(), searchElement | clear_under}),
+        vbox({filler(), _prompt->Render() | clear_under}),
     });
     return panel("[1] calendar",
                  "◂ " + MONTH_NAMES[chosenDay.month - 1] + " " +
@@ -96,20 +88,18 @@ bool CalendarView::OnEvent(Event event) {
             chosenDay = _today;
             return true;
         } else if (event == Event::g) {
-            _searchInput->TakeFocus();
-            search = "";
-            searchError = "";
-            _focusedInput = InputID::CalendarSearch;
-            _mode = Mode::Insert;
+            _prompt->open({.label = "go to date",
+                           .placeholder = "DD/MM/YYYY, DD/MM or weekday",
+                           .onSubmit = [this] { goToDate(); }});
             return true;
         }
         break;
     }
-    case Mode::Insert: {
-        if (_searchInput->Focused()) {
-            return _searchInput->OnEvent(event);
-        }
-    }
+    case Mode::Insert:
+        return _prompt->OnEvent(event);
+    // answered by the tasks
+    case Mode::Confirm:
+        break;
     }
     return false;
 }
@@ -180,6 +170,5 @@ Element CalendarView::grid() {
 
 Component CreateCalendarView(AppState &state) {
     return Make<CalendarView>(state.todos, state.today, state.chosenDay,
-                              state.mode,
-                              state.focusedInput, state.activePanel);
+                              state.mode, state.activePanel);
 };

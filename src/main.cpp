@@ -61,7 +61,6 @@ int main() {
     AppState state = {
         .todos = {},
         .mode = Mode::Normal,
-        .focusedInput = InputID::None,
         .filename = "../data/todo.txt",
     };
     updateClock(state);
@@ -105,6 +104,9 @@ int main() {
 
     GoogleSync googleSync(app, state, "../data/google");
 
+    // whether to leave out the rest of a pasted text
+    bool isSkippingPaste = false;
+
     // Every event is handled here. The ones that nothing uses stop here too, since
     // the containers would pass them to the panel that isn't active, or move the
     // focus away from the open input.
@@ -118,6 +120,9 @@ int main() {
             updateClock(state);
             return true;
         }
+
+        if (isSkippingPaste)
+            return true;
 
         // the other keys do nothing behind the help
         if (state.isHelpOpen) {
@@ -144,18 +149,19 @@ int main() {
             activeIndex++;
         Component active = panels[activeIndex].second;
 
-        if (event == Event::Escape) {
-            // also closes the open input, if any
-            if (state.mode == Mode::Insert)
-                state.mode = Mode::Normal;
-            else
-                state.notification.dismiss();
-            tasks->OnEvent(event);
-        } else if (state.mode == Mode::Insert) {
+        if (state.mode == Mode::Insert) {
             active->OnEvent(event);
+            // The lines after the first one of a pasted text aren't keys to
+            // press. This runs after the events that are already waiting.
+            if (event == Event::Return && state.mode != Mode::Insert) {
+                isSkippingPaste = true;
+                app.Post([&] { isSkippingPaste = false; });
+            }
+        } else if (event == Event::Escape) {
+            state.notification.dismiss();
         } else if (event == Event::q) {
             // stay open if saving fails, so that nothing is lost silently
-            bool areTodosSaved = writeToFile(state.filename, state.todos);
+            bool areTodosSaved = tasks->save();
             if (dump->save() && areTodosSaved)
                 app.Exit();
             else

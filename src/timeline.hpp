@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shared.hpp"
+#include "textprompt.hpp"
 #include "theme.hpp"
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
@@ -55,11 +56,8 @@ class TimelineView : public ftxui::ComponentBase {
     // the row in the middle after scrolling by hand, until something is selected
     optional<int> _scrolledRow;
 
-    Component _sessionInput;
-    string editedSession = "";
-    int _sessionCursor = 0;
-    // why the edited session can't be saved, or empty
-    string _sessionError = "";
+    // for editing a session
+    shared_ptr<TextPrompt> _prompt;
 
     vector<TimeBlock> getBlocks();
     void select(const vector<TimeBlock> &blocks, int index);

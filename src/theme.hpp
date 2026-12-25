@@ -1,9 +1,7 @@
 #pragma once
 
-#include <ftxui/component/component_options.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/color.hpp>
-#include <functional>
 #include <optional>
 #include <string>
 using namespace ftxui;
@@ -60,9 +58,6 @@ inline const string LOCATION = "\uf041"; // map marker
 // info on the right. Doesn't add any padding around the content.
 Element panel(const string &title, const string &info, Element content,
               Color frame = theme::BORDER);
-
-// Options shared by every input. Draw the input with inputField().
-InputOption inputOption(function<void()> onEnter);
 
 // A labelled input between two rules. An error turns it red and is shown below.
 Element inputField(const string &label, Element input,

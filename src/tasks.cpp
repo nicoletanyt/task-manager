@@ -1,12 +1,15 @@
 #include "tasks.hpp"
+#include "file.hpp"
 #include "ftxui/dom/elements.hpp"
 #include "shared.hpp"
 #include "theme.hpp"
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_options.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -132,38 +135,15 @@ static string datePrefix(DateField field) {
     return "@" + dateFieldLabel(field) + " ";
 }
 
-TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
+TaskView::TaskView(std::vector<Todo> &todos, Mode &mode,
                    const PanelID &activePanel, bool &isDetailOpen,
-                   string filename,
-                   Notification &notification, const Date &today,
-                   const Date &chosenDay)
-    : _todos(todos), _mode(mode), _focusedInput(focusedInput),
-      _activePanel(activePanel), _isDetailOpen(isDetailOpen), filename(filename), _notification(notification),
-      _today(today), _chosenDay(chosenDay) {
-    _input = Input(&newTodo, "What needs doing?",
-                   inputOption([this]() { createNewTodo(); }));
-
-    _subtaskInput = Input(&newSubtask, "What needs doing?",
-                          inputOption([this]() { createNewSubtask(); }));
-
-    InputOption noteOption = inputOption([this]() { saveNote(); });
-    noteOption.cursor_position = &_noteCursor;
-    _noteInput = Input(&statusNote, "How is it going?", noteOption);
-
-    InputOption titleOption = inputOption([this]() { saveTitle(); });
-    titleOption.cursor_position = &_titleCursor;
-    _titleInput = Input(&editedTitle, "What needs doing?", titleOption);
-
-    InputOption datesOption = inputOption([this]() { saveDates(); });
-    datesOption.cursor_position = &_datesCursor;
-    datesOption.on_change = [this]() { _datesError = ""; };
-    _datesInput =
-        Input(&editedDates, &_datesPlaceholder, datesOption);
-
-    // a container is needed for any of them to take the focus, not just the
-    // first one. Without the focus, an input doesn't show its cursor.
-    Add(Container::Vertical(
-        {_input, _subtaskInput, _noteInput, _titleInput, _datesInput}));
+                   string filename, Notification &notification,
+                   const Date &today, const Date &chosenDay)
+    : _todos(todos), _mode(mode), _activePanel(activePanel),
+      _isDetailOpen(isDetailOpen), filename(filename),
+      _notification(notification), _today(today), _chosenDay(chosenDay),
+      _prompt(Make<TextPrompt>(mode)) {
+    Add(_prompt);
 
     // load todos
     if (loadFromFile())
@@ -172,22 +152,6 @@ TaskView::TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
         _notification.show(NotificationType::Error,
                            "Could not load " + this->filename);
 };
-
-// the input that is being typed in, or null
-Element TaskView::openInput() {
-    if (_isNewTodo)
-        return inputField("new task", _input->Render());
-    if (_isNewSubtask)
-        return inputField("new subtask", _subtaskInput->Render());
-    if (_isEditingTitle)
-        return inputField("title", _titleInput->Render());
-    if (_isEditingNote)
-        return inputField("note", _noteInput->Render());
-    if (_editingDates)
-        return inputField(dateFieldLabel(*_editingDates),
-                          _datesInput->Render(), _datesError);
-    return nullptr;
-}
 
 // asks before deleting, since the subtasks are deleted too
 Element TaskView::deleteConfirmation(const Todo &todo) {
@@ -214,14 +178,13 @@ Element TaskView::deleteConfirmation(const Todo &todo) {
 Element TaskView::OnRender() {
     bool isDetailView = !_detailViews.empty();
 
-    // always below the list, where the selected todo shows what it is for
-    Element input = openInput();
-
     Element content = vbox({
         isDetailView ? breadcrumbs() : emptyElement(),
         taskList(getRows()),
         filler(),
-        input ? vbox({separatorEmpty(), input}) : emptyElement(),
+        // always below the list, where the selected todo shows what it is for
+        _prompt->isOpen() ? vbox({separatorEmpty(), _prompt->Render()})
+                          : emptyElement(),
     });
 
     int done = 0, total = 0;
@@ -242,14 +205,11 @@ bool TaskView::OnEvent(Event event) {
     switch (_mode) {
     case Mode::Normal: {
         if (event == Event::a) {
-            _isNewTodo = true;
-            newTodo = "";
-            _mode = Mode::Insert;
-            _input->TakeFocus();
-            _focusedInput = InputID::AddTask;
+            startAddingTodo();
             return true;
         } else if (event == Event::j) {
-            selectedIndex = min(selectedIndex + 1, (int)getRows().size() - 1);
+            selectedIndex = min(selectedIndex + 1,
+                                max((int)getRows().size() - 1, 0));
             selectedTodo();
             return true;
         } else if (event == Event::k) {
@@ -257,20 +217,7 @@ bool TaskView::OnEvent(Event event) {
             selectedTodo();
             return true;
         } else if (event == Event::i) {
-            if (selectedTodo() == nullptr)
-                return true;
-            _isNewSubtask = true;
-            _mode = Mode::Insert;
-            _subtaskInput->TakeFocus();
-            _focusedInput = InputID::AddSubtask;
-            newSubtask = "";
-            return true;
-        } else if (event == Event::Escape) {
-            _isNewSubtask = false;
-            _isNewTodo = false;
-            _isEditingNote = false;
-            _isEditingTitle = false;
-            _editingDates = nullopt;
+            startAddingSubtask();
             return true;
         } else if (event == Event::Return) {
             toggleOpen();
@@ -307,11 +254,7 @@ bool TaskView::OnEvent(Event event) {
             startEditingDates(DateField::Due);
             return true;
         } else if (event == Event::w) {
-            if (writeToFile(filename, _todos))
-                _notification.show(NotificationType::Success, "Todos saved");
-            else
-                _notification.show(NotificationType::Error,
-                                   "Could not save to " + filename);
+            save();
             return true;
         }
         return false;
@@ -326,49 +269,43 @@ bool TaskView::OnEvent(Event event) {
         // the other keys do nothing until it is answered
         return true;
     }
-    case Mode::Insert: {
-        if (event == Event::Escape) {
-            if (_input->Focused())
-                createNewTodo();
-            if (_subtaskInput->Focused())
-                createNewSubtask();
-        }
-        if (_editingDates)
-            return _datesInput->OnEvent(event);
-        if (_isEditingTitle)
-            return _titleInput->OnEvent(event);
-        if (_isEditingNote)
-            return _noteInput->OnEvent(event);
-        if (_isNewSubtask)
-            return _subtaskInput->OnEvent(event);
-        if (_isNewTodo)
-            return _input->OnEvent(event);
-        return ComponentBase::OnEvent(event);
+    case Mode::Insert:
+        return _prompt->OnEvent(event);
     }
-    }
+    return false;
+}
+
+void TaskView::startAddingSubtask() {
+    if (selectedTodo() == nullptr)
+        return;
+    _prompt->open({.label = "new subtask",
+                   .placeholder = "What needs doing?",
+                   .onSubmit = [this] { createNewSubtask(); }});
 }
 
 void TaskView::createNewSubtask() {
     Todo *todo = selectedTodo();
-    if (todo != nullptr && !isBlank(newSubtask)) {
-        todo->subtasks.push_back({.title = newSubtask});
+    if (todo != nullptr && !isBlank(_prompt->text())) {
+        todo->subtasks.push_back({.title = _prompt->text()});
         // so that the new one is visible
         todo->opened = true;
     }
-    newSubtask = "";
-    _isNewSubtask = false;
-    _mode = Mode::Normal;
-};
+    _prompt->close();
+}
+
+void TaskView::startAddingTodo() {
+    _prompt->open({.label = "new task",
+                   .placeholder = "What needs doing?",
+                   .onSubmit = [this] { createNewTodo(); }});
+}
 
 void TaskView::createNewTodo() {
     // goes in the list that is shown, which is the subtasks in the detail view
     vector<Todo> &todos = openTodo() ? openTodo()->subtasks : _todos;
-    if (!isBlank(newTodo))
-        todos.push_back({.title = newTodo, .opened = true});
-    newTodo = "";
-    _isNewTodo = false;
-    _mode = Mode::Normal;
-};
+    if (!isBlank(_prompt->text()))
+        todos.push_back({.title = _prompt->text(), .opened = true});
+    _prompt->close();
+}
 
 void TaskView::toggleOpen() {
     // the subtasks of the open todo are always shown
@@ -405,43 +342,35 @@ void TaskView::startEditingNote() {
     Todo *todo = selectedTodo();
     if (todo == nullptr || todo->status == TaskStatus::Done)
         return;
-    statusNote = todo->statusNote;
-    _noteCursor = statusNote.size();
-    _isEditingNote = true;
-    _mode = Mode::Insert;
-    _noteInput->TakeFocus();
-    _focusedInput = InputID::StatusNote;
+    _prompt->open({.label = "note",
+                   .placeholder = "How is it going?",
+                   .text = todo->statusNote,
+                   .onSubmit = [this] { saveNote(); }});
 }
 
 void TaskView::saveNote() {
     Todo *todo = selectedTodo();
     if (todo != nullptr)
-        todo->statusNote = statusNote;
-    statusNote = "";
-    _isEditingNote = false;
-    _mode = Mode::Normal;
+        todo->statusNote = _prompt->text();
+    _prompt->close();
 }
 
 void TaskView::startEditingTitle() {
     Todo *todo = selectedTodo();
     if (todo == nullptr)
         return;
-    editedTitle = todo->title;
-    _titleCursor = editedTitle.size();
-    _isEditingTitle = true;
-    _mode = Mode::Insert;
-    _titleInput->TakeFocus();
-    _focusedInput = InputID::EditTask;
+    _prompt->open({.label = "title",
+                   .placeholder = "What needs doing?",
+                   .text = todo->title,
+                   .onSubmit = [this] { saveTitle(); }});
 }
 
 void TaskView::saveTitle() {
     Todo *todo = selectedTodo();
     // an empty title keeps the old one, since "d" is for deleting
-    if (todo != nullptr && !isBlank(editedTitle))
-        todo->title = editedTitle;
-    editedTitle = "";
-    _isEditingTitle = false;
-    _mode = Mode::Normal;
+    if (todo != nullptr && !isBlank(_prompt->text()))
+        todo->title = _prompt->text();
+    _prompt->close();
 }
 
 // removes the target and its subtasks, wherever it is nested
@@ -474,37 +403,31 @@ void TaskView::startEditingDates(DateField field) {
     Todo *todo = selectedTodo();
     if (todo == nullptr)
         return;
-    editedDates = joinSessions(getSessions(*todo, field));
-    _datesPlaceholder = field == DateField::Assigned
-                            ? "30/12 14:00-15:30, fri 9-10, 02/01"
-                            : "DD/MM/YYYY, DD/MM or weekday";
-    _datesCursor = editedDates.size();
-    _datesError = "";
-    _editingDates = field;
-    _mode = Mode::Insert;
-    _datesInput->TakeFocus();
-    _focusedInput = InputID::TaskDates;
+    _prompt->open({.label = dateFieldLabel(field),
+                   .placeholder = field == DateField::Assigned
+                                      ? "30/12 14:00-15:30, fri 9-10, 02/01"
+                                      : "DD/MM/YYYY, DD/MM or weekday",
+                   .text = joinSessions(getSessions(*todo, field)),
+                   .onSubmit = [this, field] { saveDates(field); }});
 }
 
-void TaskView::saveDates() {
-    Todo *todo = selectedTodo();
-    if (todo != nullptr && _editingDates) {
+void TaskView::saveDates(DateField field) {
+    if (Todo *todo = selectedTodo()) {
+        string error;
         optional<vector<Session>> sessions = parseSessions(
-            editedDates,
+            _prompt->text(),
             [&](const string &day) { return parseDateInput(day, _today); },
-            _chosenDay, _datesError);
-        // keep the input open, so that it can be corrected
-        if (!sessions)
-            return;
-        if (!setSessions(*todo, *_editingDates, *sessions)) {
-            _datesError = "Only one " + dateFieldLabel(*_editingDates) +
-                          " date is allowed, without a time";
+            _chosenDay, error);
+        if (sessions && !setSessions(*todo, field, *sessions))
+            error = "Only one " + dateFieldLabel(field) +
+                    " date is allowed, without a time";
+        // keep it open, so that it can be corrected
+        if (!error.empty()) {
+            _prompt->setError(error);
             return;
         }
     }
-    editedDates = "";
-    _editingDates = nullopt;
-    _mode = Mode::Normal;
+    _prompt->close();
 }
 
 // finds the index at each level of nesting that leads to the target
@@ -588,7 +511,7 @@ vector<Row> TaskView::getRows() {
 
 Todo *TaskView::selectedTodo() {
     vector<Row> rows = getRows();
-    if (selectedIndex < 0 || selectedIndex >= rows.size())
+    if (selectedIndex < 0 || selectedIndex >= (int)rows.size())
         return nullptr;
     return rows[selectedIndex].todo;
 }
@@ -775,7 +698,7 @@ Element TaskView::taskList(const vector<Row> &rows) {
     // drawn on the lines above and below it, so that nothing moves.
     Elements elements;
     bool needsGap = true;
-    for (int i = 0; i < rows.size(); i++) {
+    for (int i = 0; i < (int)rows.size(); i++) {
         const Todo &todo = *rows[i].todo;
         bool isOpenTodo = &todo == openTodo();
         bool isSelected = selectedIndex == i;
@@ -838,14 +761,18 @@ bool TaskView::loadFromFile() {
     string line;
     Todo *lastTodo = nullptr;
 
-    if (!file.is_open())
+    if (!file.is_open()) {
+        // there is nothing to lose when there is no file yet
+        error_code error;
+        _canSave = !filesystem::exists(filename, error) && !error;
         return false;
+    }
 
     while (getline(file, line)) {
         if (line == "\n")
             continue;
         int depth = 0;
-        for (int i = 0; i < line.size(); i++) {
+        for (int i = 0; i < (int)line.size(); i++) {
             if (line[i] != '\t') {
                 depth = i + 1;
                 break;
@@ -892,7 +819,8 @@ bool TaskView::loadFromFile() {
         lastTodo = &siblings->back();
     }
 
-    return true;
+    _canSave = !file.bad();
+    return _canSave;
 }
 
 // one line per todo, with a leading tab for each level of nesting. A status
@@ -916,18 +844,27 @@ static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
     }
 }
 
-bool writeToFile(const string &filename, const vector<Todo> &todos) {
-    ofstream file(filename);
-    if (!file.is_open())
+bool TaskView::save() {
+    if (!_canSave) {
+        _notification.show(NotificationType::Error,
+                           "Not saved, since " + filename +
+                               " could not be loaded");
         return false;
+    }
 
-    writeTodos(file, todos, 0);
-    file.close();
-    return !file.fail();
+    ostringstream content;
+    writeTodos(content, _todos, 0);
+    bool isWritten = writeFileAtomically(filename, content.str());
+    if (isWritten)
+        _notification.show(NotificationType::Success, "Todos saved");
+    else
+        _notification.show(NotificationType::Error,
+                           "Could not save to " + filename);
+    return isWritten;
 }
 
 shared_ptr<TaskView> CreateTaskView(AppState &state) {
-    return Make<TaskView>(state.todos, state.mode, state.focusedInput,
-                          state.activePanel, state.isDetailOpen, state.filename, state.notification, state.today,
-                          state.chosenDay);
+    return Make<TaskView>(state.todos, state.mode, state.activePanel,
+                          state.isDetailOpen, state.filename,
+                          state.notification, state.today, state.chosenDay);
 }

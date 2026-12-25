@@ -63,17 +63,6 @@ Element panel(const string &title, const string &info, Element content,
         color(frame));
 }
 
-InputOption inputOption(function<void()> onEnter) {
-    InputOption option;
-    option.multiline = false;
-    option.on_enter = onEnter;
-    option.transform = [](InputState state) {
-        return state.is_placeholder ? state.element | color(theme::FAINT)
-                                    : state.element;
-    };
-    return option;
-}
-
 Element inputField(const string &label, Element input, const string &error) {
     bool isInvalid = !error.empty();
     Color accent = isInvalid ? theme::ERROR : theme::ACCENT;

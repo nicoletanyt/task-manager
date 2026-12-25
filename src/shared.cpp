@@ -13,6 +13,7 @@ string modeToString(Mode mode) {
     case Mode::Confirm:
         return "CONFIRM";
     }
+    return "";
 }
 
 void updateClock(AppState &state) {

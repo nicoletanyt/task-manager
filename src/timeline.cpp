@@ -114,12 +114,9 @@ static vector<BlockGroup> groupBlocks(vector<TimeBlock> &blocks) {
 
 TimelineView::TimelineView(AppState &state,
                            function<void(const Todo *)> onOpen)
-    : _state(state), _onOpen(onOpen) {
-    InputOption option = inputOption([this]() { saveSession(); });
-    option.cursor_position = &_sessionCursor;
-    option.on_change = [this]() { _sessionError = ""; };
-    _sessionInput = Input(&editedSession, "30/12 14:00-15:30", option);
-    Add(_sessionInput);
+    : _state(state), _onOpen(onOpen),
+      _prompt(Make<TextPrompt>(state.mode)) {
+    Add(_prompt);
 }
 
 vector<TimeBlock> TimelineView::getBlocks() {
@@ -184,9 +181,8 @@ void TimelineView::updateSelection(const vector<TimeBlock> &blocks) {
 }
 
 bool TimelineView::OnEvent(Event event) {
-    // escape is handled outside, by leaving the insert mode
     if (_state.mode == Mode::Insert)
-        return _sessionInput->OnEvent(event);
+        return _prompt->OnEvent(event);
 
     if (event == Event::h) {
         _state.chosenDay = previousDay(_state.chosenDay);
@@ -246,36 +242,35 @@ bool TimelineView::OnEvent(Event event) {
 }
 
 void TimelineView::startEditingSession(const TimeBlock &block) {
-    editedSession = formatSession({_state.chosenDay, block.time});
-    _sessionCursor = editedSession.size();
-    _sessionError = "";
     // show what is being edited
     _scrolledRow = nullopt;
-    _state.mode = Mode::Insert;
-    _state.focusedInput = InputID::TimelineSession;
-    _sessionInput->TakeFocus();
+    _prompt->open({.label = "session",
+                   .placeholder = "30/12 14:00-15:30",
+                   .text = formatSession({_state.chosenDay, block.time}),
+                   .onSubmit = [this] { saveSession(); }});
 }
 
 void TimelineView::saveSession() {
     vector<TimeBlock> blocks = getBlocks();
     updateSelection(blocks);
     if (blocks.empty() || !blocks[selectedIndex].todo) {
-        _state.mode = Mode::Normal;
+        _prompt->close();
         return;
     }
 
     // keep the input open when it isn't valid, so that it can be corrected
+    string error;
     optional<vector<Session>> parsed = parseSessions(
-        editedSession,
+        _prompt->text(),
         [&](const string &day) { return parseDateInput(day, _state.today); },
-        _state.chosenDay, _sessionError);
-    if (!parsed)
-        return;
-    if (parsed->size() != 1 || !parsed->front().time) {
-        _sessionError = "Needs one date and time, such as fri 14:00-15:30";
+        _state.chosenDay, error);
+    if (parsed && (parsed->size() != 1 || !parsed->front().time))
+        error = "Needs one date and time, such as fri 14:00-15:30";
+    if (!error.empty()) {
+        _prompt->setError(error);
         return;
     }
-    _state.mode = Mode::Normal;
+    _prompt->close();
 
     const TimeBlock &block = blocks[selectedIndex];
     Session before = {_state.chosenDay, block.time}, after = parsed->front();
@@ -525,14 +520,10 @@ Element TimelineView::OnRender() {
     }
     day.push_back(emptyRows(row, ROWS, width));
 
-    bool isEditing = _state.mode == Mode::Insert &&
-                     _state.focusedInput == InputID::TimelineSession;
     Element content = vbox({
         hbox({hourLabels(), vbox(day)}) |
             focusPosition(0, scrollRow(blocks)) | yframe | flex,
-        isEditing
-            ? inputField("session", _sessionInput->Render(), _sessionError)
-            : emptyElement(),
+        _prompt->Render(),
     });
     return panel("[2] timeline", summary(blocks),
                  hbox({text(" "), content | flex, text(" ")}),

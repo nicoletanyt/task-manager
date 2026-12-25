@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shared.hpp"
+#include "textprompt.hpp"
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
 #include <ftxui/component/event.hpp>
@@ -37,14 +38,13 @@ class DumpView : public ftxui::ComponentBase {
     // false when there is a file that can't be read, which is never replaced
     bool _isLoaded = false;
 
-    // for adding and editing, which can't happen at the same time
-    Component _input;
-    string _inputText = "";
-    int _inputCursor = 0;
-    bool _isEditing = false;
+    // for adding and editing
+    shared_ptr<TextPrompt> _prompt;
 
-    void openInput(bool isEditing);
-    void submitInput();
+    void startAdding();
+    void addItem();
+    void startEditing();
+    void saveTitle();
     void itemsChanged();
     bool load();
     Element itemList();

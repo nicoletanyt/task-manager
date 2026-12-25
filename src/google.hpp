@@ -17,8 +17,8 @@ struct CalendarEvent {
     string location;
     // opens the event in Google Calendar
     string link;
-    Date date;
-    TimeRange time;
+    Date date = {};
+    TimeRange time = {};
 };
 
 // a calendar to show, from calendar.json

@@ -1,8 +1,9 @@
 #include "dump.hpp"
+#include "file.hpp"
 #include "theme.hpp"
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
+#include <ftxui/component/app.hpp>
 #include <fstream>
 
 // checkboxes before the title in the file, the same as for todos
@@ -16,11 +17,9 @@ static bool isBlank(const string &value) {
 }
 
 DumpView::DumpView(AppState &state, string filename)
-    : _state(state), _filename(filename) {
-    InputOption option = inputOption([this]() { submitInput(); });
-    option.cursor_position = &_inputCursor;
-    _input = Input(&_inputText, "What's on your mind?", option);
-    Add(_input);
+    : _state(state), _filename(filename),
+      _prompt(Make<TextPrompt>(state.mode)) {
+    Add(_prompt);
 
     _isLoaded = load();
     if (!_isLoaded)
@@ -29,12 +28,9 @@ DumpView::DumpView(AppState &state, string filename)
 }
 
 Element DumpView::OnRender() {
-    bool isTyping = _state.mode == Mode::Insert &&
-                    _state.focusedInput == InputID::DumpItem;
-    Element input = isTyping ? vbox({separatorEmpty(),
-                                     inputField(_isEditing ? "edit" : "dump",
-                                                _input->Render())})
-                             : emptyElement();
+    Element input = _prompt->isOpen()
+                        ? vbox({separatorEmpty(), _prompt->Render()})
+                        : emptyElement();
 
     int done = count_if(_items.begin(), _items.end(),
                         [](const DumpItem &item) { return item.isDone; });
@@ -96,10 +92,10 @@ Element DumpView::itemList() {
 
 bool DumpView::OnEvent(Event event) {
     if (_state.mode == Mode::Insert)
-        return _input->OnEvent(event);
+        return _prompt->OnEvent(event);
 
     if (event == Event::a) {
-        openInput(false);
+        startAdding();
         return true;
     }
     // the other keys are for the selected item
@@ -112,7 +108,7 @@ bool DumpView::OnEvent(Event event) {
     } else if (event == Event::k) {
         _selectedIndex = max(_selectedIndex - 1, 0);
     } else if (event == Event::e) {
-        openInput(true);
+        startEditing();
     } else if (event == Event::x) {
         _items[_selectedIndex].isDone = !_items[_selectedIndex].isDone;
         itemsChanged();
@@ -129,32 +125,42 @@ bool DumpView::OnEvent(Event event) {
     return true;
 }
 
-void DumpView::openInput(bool isEditing) {
-    _isEditing = isEditing;
-    _inputText = isEditing ? _items[_selectedIndex].title : "";
-    _inputCursor = _inputText.size();
-    _state.mode = Mode::Insert;
-    _state.focusedInput = InputID::DumpItem;
-    _input->TakeFocus();
+void DumpView::startAdding() {
+    _prompt->open({.label = "dump",
+                   .placeholder = "What's on your mind?",
+                   .onSubmit = [this] { addItem(); }});
 }
 
-void DumpView::submitInput() {
-    // an empty title adds nothing, or keeps the old one
-    if (isBlank(_inputText)) {
-        _state.mode = Mode::Normal;
+void DumpView::addItem() {
+    if (isBlank(_prompt->text())) {
+        // An empty line closes it, but not in the middle of a pasted text. This
+        // runs after the events that are waiting.
+        App::PostEventOrExecute([this] {
+            if (isBlank(_prompt->text()))
+                _prompt->close();
+        });
         return;
     }
+    _items.push_back({.title = _prompt->text()});
+    _selectedIndex = (int)_items.size() - 1;
+    // stays open, to add several in a row
+    _prompt->clear();
+    itemsChanged();
+}
 
-    if (_isEditing) {
-        _items[_selectedIndex].title = _inputText;
-        _state.mode = Mode::Normal;
-    } else {
-        _items.push_back({.title = _inputText});
-        _selectedIndex = (int)_items.size() - 1;
-        // stays open, to add several in a row
-        _inputText = "";
-        _inputCursor = 0;
-    }
+void DumpView::startEditing() {
+    _prompt->open({.label = "edit",
+                   .placeholder = "What's on your mind?",
+                   .text = _items[_selectedIndex].title,
+                   .onSubmit = [this] { saveTitle(); }});
+}
+
+void DumpView::saveTitle() {
+    _prompt->close();
+    // an empty title keeps the old one
+    if (isBlank(_prompt->text()))
+        return;
+    _items[_selectedIndex].title = _prompt->text();
     itemsChanged();
 }
 
@@ -197,20 +203,16 @@ bool DumpView::save() {
     if (!_hasChanges)
         return true;
 
-    // replaces the file at once, so that a failed write can't lose the old one
-    string temporary = _filename + ".tmp";
     bool isWritten = false;
     if (_isLoaded) {
-        ofstream file(temporary);
+        string content;
         for (const DumpItem &item : _items) {
-            file << (item.isDone ? DONE_PREFIX : TODO_PREFIX) << item.title
-                 << "\n";
+            content += (item.isDone ? DONE_PREFIX : TODO_PREFIX) + item.title +
+                       "\n";
             if (item.isPriority)
-                file << PRIORITY_LINE << "\n";
+                content += PRIORITY_LINE + "\n";
         }
-        file.close();
-        isWritten = !file.fail() &&
-                    rename(temporary.c_str(), _filename.c_str()) == 0;
+        isWritten = writeFileAtomically(_filename, content);
     }
 
     if (isWritten)

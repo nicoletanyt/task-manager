@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shared.hpp"
+#include "textprompt.hpp"
 #include "theme.hpp"
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
@@ -13,16 +14,10 @@ using namespace ftxui;
 class CalendarView : public ftxui::ComponentBase {
   public:
     CalendarView(const vector<Todo> &todos, const Date &today,
-                 Date &chosenDay, Mode &mode,
-                 InputID &focusedInput, const PanelID &activePanel)
+                 Date &chosenDay, Mode &mode, const PanelID &activePanel)
         : _todos(todos), _today(today), chosenDay(chosenDay), _mode(mode),
-          _focusedInput(focusedInput), _activePanel(activePanel) {
-        InputOption searchOption = inputOption([this]() { goToDate(); });
-        searchOption.on_change = [this]() { searchError = ""; };
-        _searchInput =
-            Input(&search, "DD/MM/YYYY, DD/MM or weekday", searchOption);
-
-        Add(_searchInput);
+          _activePanel(activePanel), _prompt(Make<TextPrompt>(mode)) {
+        Add(_prompt);
     };
 
     Element OnRender() override;
@@ -35,13 +30,9 @@ class CalendarView : public ftxui::ComponentBase {
     // is shown
     Date &chosenDay;
     Mode &_mode;
-    InputID &_focusedInput;
     const PanelID &_activePanel;
 
-    Component _searchInput;
-    string search;
-    // why the search isn't valid, or empty
-    string searchError;
+    shared_ptr<TextPrompt> _prompt;
 
     // helper functions
     void goToDate();

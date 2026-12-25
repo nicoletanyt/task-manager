@@ -1,11 +1,11 @@
 #include "google.hpp"
+#include "file.hpp"
 #include "process.hpp"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
-#include <fcntl.h>
 #include <fstream>
 #include <netinet/in.h>
 #include <nlohmann/json.hpp>
@@ -13,7 +13,6 @@
 #include <random>
 #include <sstream>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <tuple>
 #include <unistd.h>
 using json = nlohmann::json;
@@ -51,27 +50,6 @@ static string readFile(const string &path) {
     stringstream content;
     content << file.rdbuf();
     return content.str();
-}
-
-// Only the user can read the file. It is replaced in one step, so that it is
-// never left half written.
-static bool writePrivateFile(const string &path, const string &content) {
-    string temporary = path + ".tmp";
-    unlink(temporary.c_str());
-    int file = open(temporary.c_str(),
-                    O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
-    if (file == -1)
-        return false;
-    size_t written = 0;
-    while (written < content.size()) {
-        ssize_t count =
-            write(file, content.data() + written, content.size() - written);
-        if (count <= 0)
-            break;
-        written += count;
-    }
-    bool isWritten = close(file) == 0 && written == content.size();
-    return isWritten && rename(temporary.c_str(), path.c_str()) == 0;
 }
 
 // an object without any values if it isn't valid
@@ -236,8 +214,8 @@ CalendarList loadCalendars(const string &folder) {
     if (access(path.c_str(), F_OK) != 0) {
         if (access((folder + "/client.json").c_str(), F_OK) != 0)
             return {};
-        if (!writePrivateFile(path,
-                              createCalendarFile(loadCalendarIds(folder))))
+        if (!writeFileAtomically(
+                path, createCalendarFile(loadCalendarIds(folder)), true))
             return {{}, false, "Could not create calendar.json"};
     }
 
@@ -515,8 +493,9 @@ GoogleResult GoogleCalendar::signIn(const function<void()> &onWaiting) {
     if (result.status != GoogleStatus::Ok)
         return result;
     if (refreshToken.empty() ||
-        !writePrivateFile(_folder + "/token.json",
-                          json({{"refresh_token", refreshToken}}).dump()))
+        !writeFileAtomically(_folder + "/token.json",
+                             json({{"refresh_token", refreshToken}}).dump(),
+                             true))
         return failed("Could not save the Google sign-in");
     return result;
 }
@@ -758,8 +737,9 @@ bool saveEvents(const string &folder, const EventsByMonth &events) {
                              {"date", formatDate(event.date)},
                              {"time", formatTimeRange(event.time)}});
     }
-    return writePrivateFile(
+    return writeFileAtomically(
         folder + "/events.json",
         json({{"events", items}})
-            .dump(1, ' ', false, json::error_handler_t::replace));
+            .dump(1, ' ', false, json::error_handler_t::replace),
+        true);
 }

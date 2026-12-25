@@ -1,6 +1,7 @@
 #pragma once
 
 #include "date.hpp"
+#include "textprompt.hpp"
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/component_base.hpp>
@@ -13,7 +14,6 @@ using namespace ftxui;
 using namespace std;
 
 enum class Mode;
-enum class InputID;
 enum class PanelID;
 struct AppState;
 struct Notification;
@@ -55,44 +55,37 @@ struct DetailView {
 
 class TaskView : public ftxui::ComponentBase {
   public:
-    TaskView(std::vector<Todo> &todos, Mode &mode, InputID &focusedInput,
-             const PanelID &activePanel, bool &isDetailOpen, string filename, Notification &notification, const Date &today,
-             const Date &chosenDay);
+    TaskView(std::vector<Todo> &todos, Mode &mode, const PanelID &activePanel,
+             bool &isDetailOpen, string filename, Notification &notification,
+             const Date &today, const Date &chosenDay);
     Element OnRender() override;
     bool OnEvent(Event event) override;
     // opens any todo in the detail view, even when its parents are folded
     void openTask(const Todo *todo);
+    // Shows whether it worked. Fails without writing anything when there is a
+    // file that couldn't be read, so that it is never replaced.
+    bool save();
 
     vector<Todo> &_todos;
 
   private:
-    string newTodo = "", newSubtask = "", statusNote = "", editedTitle = "",
-           editedDates = "";
-    // why the edited dates can't be saved, or empty
-    string _datesError = "";
-    string _datesPlaceholder = "";
-    bool _isNewTodo = false;
-    bool _isNewSubtask = false;
-    bool _isEditingNote = false;
-    bool _isEditingTitle = false;
-    int _noteCursor = 0, _titleCursor = 0, _datesCursor = 0;
-    optional<DateField> _editingDates;
     Mode &_mode;
-    InputID &_focusedInput;
     const PanelID &_activePanel;
     bool &_isDetailOpen;
     int selectedIndex = 0;
     // the last one is shown, and the list of all todos when it is empty
     vector<DetailView> _detailViews;
     string filename;
+    // false when there is a file that can't be read
+    bool _canSave = false;
     Notification &_notification;
     const Date &_today;
     // for times that are entered without a date
     const Date &_chosenDay;
 
-    Component _input, _subtaskInput, _noteInput, _titleInput, _datesInput;
+    // for everything that is typed
+    shared_ptr<TextPrompt> _prompt;
 
-    Element openInput();
     Element deleteConfirmation(const Todo &todo);
     Element taskList(const vector<Row> &rows);
     Elements dateElements(const Todo &todo, DateField field);
@@ -108,7 +101,9 @@ class TaskView : public ftxui::ComponentBase {
     void openDetails();
     void closeDetails();
 
+    void startAddingTodo();
     void createNewTodo();
+    void startAddingSubtask();
     void createNewSubtask();
     void toggleOpen();
     void cycleStatus();
@@ -119,7 +114,7 @@ class TaskView : public ftxui::ComponentBase {
     void saveTitle();
     void deleteTodo();
     void startEditingDates(DateField field);
-    void saveDates();
+    void saveDates(DateField field);
 
     bool loadFromFile();
 };
@@ -143,5 +138,4 @@ Element statusIcon(TaskStatus status);
 
 shared_ptr<TaskView> CreateTaskView(AppState &state);
 
-bool writeToFile(const string &filename, const vector<Todo> &todos);
 vector<Row> getVisibleRows(vector<Todo> &todos, int depth);

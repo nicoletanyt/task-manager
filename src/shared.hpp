@@ -10,30 +10,17 @@ using namespace std;
 enum class Mode { Normal, Insert, Confirm };
 string modeToString(Mode mode);
 
-enum class InputID {
-    AddTask,
-    AddSubtask,
-    EditTask,
-    StatusNote,
-    TaskDates,
-    CalendarSearch,
-    TimelineSession,
-    DumpItem,
-    None
-};
-
 // the panel that the keys are for
 enum class PanelID { Calendar, Timeline, Tasks, Dump };
 
 struct AppState {
     vector<Todo> todos;
     // the current time, which updateClock() keeps up to date
-    Date today;
+    Date today = {};
     int currentMinute = 0; // since midnight
     // the day that the calendar and the timeline show
-    Date chosenDay;
+    Date chosenDay = {};
     Mode mode;
-    InputID focusedInput;
     PanelID activePanel = PanelID::Tasks;
     // whether the task dump is shown in place of the tasks
     bool isDumpShown = false;
