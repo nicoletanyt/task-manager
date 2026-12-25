@@ -64,6 +64,9 @@ Element statusBar(const AppState &state) {
     int available = Terminal::Size().dimx - string_width(mode) - 2;
     for (const KeyHint &hint : fixedHints)
         available -= hintWidth(hint);
+    string syncStatus =
+        state.syncStatus.empty() ? "" : "↻ " + state.syncStatus + "  ";
+    available -= string_width(syncStatus);
 
     Elements elements = {
         text(mode) | bold |
@@ -78,6 +81,7 @@ Element statusBar(const AppState &state) {
         elements.push_back(drawHint(hint));
     }
     elements.push_back(filler());
+    elements.push_back(text(syncStatus) | color(theme::EVENT));
     for (const KeyHint &hint : fixedHints)
         elements.push_back(drawHint(hint));
     return hbox(elements);
@@ -110,7 +114,7 @@ Element keyHelp() {
     Element timeline = keyGroup("Timeline", {{"j/k", "change session"},
                                              {"h/l", "change day"},
                                              {"t", "go to today"},
-                                             {"enter", "open the task"},
+                                             {"enter", "open the task or event"},
                                              {"e", "edit the session"},
                                              {"d", "remove the session"}});
     Element rest = vbox({
@@ -128,6 +132,7 @@ Element keyHelp() {
         keyGroup("App", {{"tab", "change panel"},
                          {"1/2/3", "go to a panel"},
                          {"w", "save"},
+                         {"r", "sync Google Calendar"},
                          {"q", "save and quit"},
                          {"?", "close this"}}),
     });

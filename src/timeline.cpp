@@ -1,4 +1,5 @@
 #include "timeline.hpp"
+#include "process.hpp"
 #include <algorithm>
 #include <ftxui/screen/string.hpp>
 
@@ -33,16 +34,21 @@ static string truncate(const string &value, int width) {
     return width > 0 ? truncated + "…" : "";
 }
 
+static TimeBlock createBlock(Todo *todo, const CalendarEvent *event,
+                             const TimeRange &time) {
+    int firstRow = time.start / MINUTES_PER_ROW;
+    // short ones still take a row
+    int endRow = max((time.end - 1) / MINUTES_PER_ROW, firstRow) + 1;
+    return {todo, event, time, firstRow, endRow};
+}
+
 static void collectBlocks(vector<Todo> &todos, const Date &day,
                           vector<TimeBlock> &blocks) {
     for (Todo &todo : todos) {
         for (const Session &session : todo.sessions) {
             if (!(session.date == day) || !session.time)
                 continue;
-            TimeRange time = *session.time;
-            // short ones still take a row
-            blocks.push_back({&todo, time, time.start / MINUTES_PER_ROW,
-                              (time.end - 1) / MINUTES_PER_ROW + 1});
+            blocks.push_back(createBlock(&todo, nullptr, *session.time));
         }
         collectBlocks(todo.subtasks, day, blocks);
     }
@@ -117,6 +123,14 @@ TimelineView::TimelineView(AppState &state,
 vector<TimeBlock> TimelineView::getBlocks() {
     vector<TimeBlock> blocks;
     collectBlocks(_state.todos, _state.chosenDay, blocks);
+    auto month =
+        _state.events.find({_state.chosenDay.month, _state.chosenDay.year});
+    if (month != _state.events.end()) {
+        for (const CalendarEvent &event : month->second) {
+            if (event.date == _state.chosenDay)
+                blocks.push_back(createBlock(nullptr, &event, event.time));
+        }
+    }
     // the longest ones first when they start together
     stable_sort(blocks.begin(), blocks.end(),
                 [](const TimeBlock &a, const TimeBlock &b) {
@@ -133,17 +147,37 @@ int TimelineView::currentRow() const {
     return isToday() ? _state.currentMinute / MINUTES_PER_ROW : -1;
 }
 
+void TimelineView::select(const vector<TimeBlock> &blocks, int index) {
+    selectedIndex = max(min(index, (int)blocks.size() - 1), 0);
+    _selection = Selection{_state.chosenDay, nullptr, "", {}};
+    if (blocks.empty())
+        return;
+    const TimeBlock &block = blocks[selectedIndex];
+    _selection->todo = block.todo;
+    _selection->eventId = block.event ? block.event->id : "";
+    _selection->time = block.time;
+}
+
 void TimelineView::updateSelection(const vector<TimeBlock> &blocks) {
-    if (!(_selectedDay == _state.chosenDay)) {
-        _selectedDay = _state.chosenDay;
-        selectedIndex = 0;
+    if (!_selection || !(_selection->day == _state.chosenDay)) {
         // start from what is happening now, or what is next
-        while (isToday() && selectedIndex + 1 < (int)blocks.size() &&
-               blocks[selectedIndex].time.end <= _state.currentMinute)
-            selectedIndex++;
+        int index = 0;
+        while (isToday() && index + 1 < (int)blocks.size() &&
+               blocks[index].time.end <= _state.currentMinute)
+            index++;
+        select(blocks, index);
+        return;
     }
-    // blocks can be removed from the other panels too
-    selectedIndex = max(min(selectedIndex, (int)blocks.size() - 1), 0);
+    for (size_t i = 0; i < blocks.size(); i++) {
+        const TimeBlock &block = blocks[i];
+        if (block.todo == _selection->todo && block.time == _selection->time &&
+            (!block.event || block.event->id == _selection->eventId)) {
+            selectedIndex = i;
+            return;
+        }
+    }
+    // it is gone, so take the one that is in its place
+    select(blocks, selectedIndex);
 }
 
 bool TimelineView::OnEvent(Event event) {
@@ -170,10 +204,19 @@ bool TimelineView::OnEvent(Event event) {
     const TimeBlock &selected = blocks[selectedIndex];
 
     if (event == Event::j) {
-        selectedIndex = min(selectedIndex + 1, (int)blocks.size() - 1);
+        select(blocks, selectedIndex + 1);
         return true;
     } else if (event == Event::k) {
-        selectedIndex = max(selectedIndex - 1, 0);
+        select(blocks, selectedIndex - 1);
+        return true;
+    } else if (selected.event && event == Event::Return) {
+        if (!openInBrowser(selected.event->link))
+            _state.notification.show(NotificationType::Error,
+                                     "Could not open the event");
+        return true;
+    } else if (selected.event && (event == Event::e || event == Event::d)) {
+        _state.notification.show(NotificationType::Error,
+                                 "Google events can only be changed in Google");
         return true;
     } else if (event == Event::Return) {
         _onOpen(selected.todo);
@@ -200,7 +243,7 @@ void TimelineView::startEditingSession(const TimeBlock &block) {
 void TimelineView::saveSession() {
     vector<TimeBlock> blocks = getBlocks();
     updateSelection(blocks);
-    if (blocks.empty()) {
+    if (blocks.empty() || !blocks[selectedIndex].todo) {
         _state.mode = Mode::Normal;
         return;
     }
@@ -235,7 +278,7 @@ void TimelineView::saveSession() {
     vector<TimeBlock> updated = getBlocks();
     for (size_t i = 0; i < updated.size(); i++) {
         if (updated[i].todo == block.todo && updated[i].time == *after.time)
-            selectedIndex = i;
+            select(updated, i);
     }
 }
 
@@ -265,15 +308,23 @@ int TimelineView::scrollRow(const vector<TimeBlock> &blocks) const {
 string TimelineView::summary(const vector<TimeBlock> &blocks) const {
     string day = isToday() ? "Today"
                            : formatShortDate(_state.chosenDay, _state.today);
-    int minutes = 0;
-    for (const TimeBlock &block : blocks)
-        minutes += block.time.end - block.time.start;
+    // events don't count as work that was scheduled
+    int minutes = 0, events = 0;
+    for (const TimeBlock &block : blocks) {
+        if (block.event)
+            events++;
+        else
+            minutes += block.time.end - block.time.start;
+    }
     // leave out the details when they would cover the title of the panel
     int available = leftPanelWidth() - string_width("╭─┐[2] timeline┌┐┌─╮");
     for (const string &details :
-         {blocks.empty() ? string("nothing scheduled")
-                         : formatDuration(minutes) + " scheduled",
-          blocks.empty() ? string("empty") : formatDuration(minutes)}) {
+         {minutes > 0  ? formatDuration(minutes) + " scheduled"
+          : events > 0 ? to_string(events) + (events == 1 ? " event" : " events")
+                       : string("nothing scheduled"),
+          minutes > 0  ? formatDuration(minutes)
+          : events > 0 ? to_string(events)
+                       : string("empty")}) {
         string info = day + " · " + details;
         if (string_width(info) <= available)
             return info;
@@ -313,11 +364,17 @@ Element TimelineView::emptyRows(int firstRow, int endRow, int width) {
 // as much about the session as there is room for, the most important first
 Element TimelineView::blockElement(const TimeBlock &block, bool isSelected,
                                    int width) {
-    const Todo &todo = *block.todo;
-    bool isDone = todo.status == TaskStatus::Done;
+    bool isDone = block.todo && block.todo->status == TaskStatus::Done;
+    string name = block.event ? block.event->title : block.todo->title;
+    // a line below the time, with an icon
+    string extra;
+    if (block.event && !block.event->location.empty())
+        extra = icons::LOCATION + " " + block.event->location;
+    else if (block.todo && !isDone && !block.todo->statusNote.empty())
+        extra = icons::NOTE + " " + block.todo->statusNote;
     int height = block.endRow - block.firstRow;
-    // the bar, the status and some space at the end
-    int titleWidth = width - 4;
+    // without the bar, the status of a task and some space at the end
+    int titleWidth = width - (block.event ? 2 : 4);
     string time = formatTimeRange(block.time);
     string duration = formatDuration(block.time.end - block.time.start);
 
@@ -325,28 +382,51 @@ Element TimelineView::blockElement(const TimeBlock &block, bool isSelected,
     Elements lines;
     if (height == 1 && titleWidth >= (int)time.size() + 8) {
         titleWidth -= time.size() + 1;
-        title = hbox({text(truncate(todo.title, titleWidth)) | bold, filler(),
+        title = hbox({text(truncate(name, titleWidth)) | bold, filler(),
                       text(" " + time + " ") | color(theme::MUTED)}) |
                 flex;
     } else {
-        title = text(truncate(todo.title, titleWidth)) | bold;
+        title = text(truncate(name, titleWidth)) | bold;
     }
-    lines.push_back(hbox({statusIcon(todo.status), title}));
+    lines.push_back(block.event
+                        ? title
+                        : hbox({statusIcon(block.todo->status), title}));
+    // the color of an event is the one of its calendar
+    Color barColor = isDone ? theme::FAINT : theme::ASSIGNED;
+    string calendarName;
+    if (block.event) {
+        barColor = theme::EVENT;
+        for (const CalendarSource &calendar : _state.calendars) {
+            if (calendar.id != block.event->calendar)
+                continue;
+            calendarName = calendar.name;
+            barColor = theme::parseColor(calendar.colour).value_or(barColor);
+        }
+    }
     if (height > 1) {
+        // leave out what doesn't fit, where the name matters more than the
+        // duration
+        string suffix = calendarName.empty() ? "" : " · " + calendarName;
         string details = time + " · " + duration;
-        lines.push_back(
-            text(string_width(details) <= width - 2 ? details : time) |
-            color(theme::MUTED));
+        int available = width - 2;
+        if (string_width(details + suffix) > available && !suffix.empty())
+            details = time;
+        if (string_width(details + suffix) > available) {
+            suffix = "";
+            details = time + " · " + duration;
+        }
+        if (string_width(details) > available)
+            details = time;
+        lines.push_back(hbox({text(details) | color(theme::MUTED),
+                              text(suffix) | color(barColor)}));
     }
-    if (height > 2 && !isDone && !todo.statusNote.empty())
-        lines.push_back(
-            text(truncate(icons::NOTE + " " + todo.statusNote, width - 2)) |
-            color(theme::MUTED));
+    if (height > 2 && !extra.empty())
+        lines.push_back(text(truncate(extra, width - 2)) | color(theme::MUTED));
 
     Elements bar;
     for (int i = 0; i < height; i++)
         bar.push_back(text("▌"));
-    return hbox({vbox(bar) | color(isDone ? theme::FAINT : theme::ASSIGNED),
+    return hbox({vbox(bar) | color(barColor),
                  vbox(lines) | flex}) |
            color(isDone ? theme::FAINT : theme::TEXT) |
            bgcolor(isSelected          ? theme::SELECTION

@@ -1,4 +1,5 @@
 #pragma once
+#include "google.hpp"
 #include "notification.hpp"
 #include "tasks.hpp"
 #include <string>
@@ -38,6 +39,12 @@ struct AppState {
     bool isHelpOpen = false;
     string filename;
     Notification notification = {};
+    // the calendars from calendar.json, for their names and colors
+    vector<CalendarSource> calendars = {};
+    // from Google Calendar, for the months that have been fetched
+    EventsByMonth events = {};
+    // what is being done in the background, or empty
+    string syncStatus = "";
 };
 
 void updateClock(AppState &state);

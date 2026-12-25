@@ -1,4 +1,5 @@
 #include "calendar.hpp"
+#include "googlesync.hpp"
 #include "notification.hpp"
 #include "shared.hpp"
 #include "statusbar.hpp"
@@ -91,6 +92,8 @@ int main() {
             });
         });
 
+    GoogleSync googleSync(app, state, "../data/google");
+
     // Every event is handled here. The ones that nothing uses stop here too, since
     // the containers would pass them to the panel that isn't active, or move the
     // focus away from the open input.
@@ -160,9 +163,13 @@ int main() {
         } else if (event == Event::w) {
             // saving is the same from every panel
             tasks->OnEvent(event);
+        } else if (event == Event::r) {
+            googleSync.refresh();
         } else {
             active->OnEvent(event);
         }
+        // the calendar and the timeline can both change the month
+        googleSync.update();
         return true;
     });
 

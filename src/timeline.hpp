@@ -9,9 +9,11 @@
 #include <functional>
 using namespace ftxui;
 
-// a session with a time on the chosen day
+// a session with a time on the chosen day, or an event from Google Calendar
 struct TimeBlock {
+    // only one of these is set
     Todo *todo;
+    const CalendarEvent *event;
     TimeRange time;
     // the rows it covers, where the end is the row after the last one
     int firstRow, endRow;
@@ -41,8 +43,15 @@ class TimelineView : public ftxui::ComponentBase {
     function<void(const Todo *)> _onOpen;
 
     int selectedIndex = 0;
-    // the day that the selection is for, since the calendar can change the day
-    optional<Date> _selectedDay;
+    // What is selected, to find it again when the blocks change. Events can
+    // arrive at any time. The todo is only for comparing, since it can be gone.
+    struct Selection {
+        Date day;
+        const Todo *todo;
+        string eventId;
+        TimeRange time;
+    };
+    optional<Selection> _selection;
 
     Component _sessionInput;
     string editedSession = "";
@@ -51,6 +60,7 @@ class TimelineView : public ftxui::ComponentBase {
     string _sessionError = "";
 
     vector<TimeBlock> getBlocks();
+    void select(const vector<TimeBlock> &blocks, int index);
     void updateSelection(const vector<TimeBlock> &blocks);
     void startEditingSession(const TimeBlock &block);
     void saveSession();

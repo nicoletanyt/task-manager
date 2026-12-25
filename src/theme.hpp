@@ -4,6 +4,7 @@
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/color.hpp>
 #include <functional>
+#include <optional>
 #include <string>
 using namespace ftxui;
 using namespace std;
@@ -26,6 +27,8 @@ inline const Color ERROR = Color::RGB(0xe4, 0x68, 0x76);
 inline const Color ASSIGNED = Color::RGB(0x93, 0x8a, 0xa9);
 inline const Color TARGET = Color::RGB(0x7a, 0xa8, 0x9f);
 inline const Color DUE = Color::RGB(0xff, 0xa0, 0x66);
+// from Google Calendar, when the calendar has no color of its own
+inline const Color EVENT = Color::RGB(0x65, 0x85, 0x94);
 
 // fills, and the text on top of ACCENT
 inline const Color SELECTION = Color::RGB(0x2d, 0x4f, 0x67);
@@ -33,6 +36,10 @@ inline const Color SELECTION = Color::RGB(0x2d, 0x4f, 0x67);
 inline const Color BLOCK = Color::RGB(0x28, 0x27, 0x27);
 inline const Color BLOCK_ALTERNATE = Color::RGB(0x39, 0x38, 0x36);
 inline const Color ON_ACCENT = Color::RGB(0x18, 0x16, 0x16);
+
+// A color of the theme by its name, such as "blue", or a hex value, such as
+// "#8ba4b0". Returns nothing if it is neither.
+optional<Color> parseColor(const string &value);
 } // namespace theme
 
 // From Nerd Fonts, one column wide each
@@ -42,6 +49,7 @@ inline const string TARGET = "\uf140";   // bullseye
 inline const string DUE = "\uf024";      // flag
 inline const string OVERDUE = "\uf071";  // warning
 inline const string NOTE = "\uf249";     // sticky note
+inline const string LOCATION = "\uf041"; // map marker
 } // namespace icons
 
 // A rounded frame with the title on the left of its top border, and optional
