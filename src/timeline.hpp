@@ -7,7 +7,6 @@
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <functional>
-using namespace ftxui;
 
 // a session with a time on the chosen day, or an event from Google Calendar
 struct TimeBlock {
@@ -25,7 +24,7 @@ struct TimeBlock {
 
 // blocks that overlap, directly or through each other
 struct BlockGroup {
-    vector<int> blocks; // indices, in order
+    std::vector<int> blocks; // indices, in order
     int firstRow, endRow;
     int lanes = 0;
 };
@@ -33,49 +32,51 @@ struct BlockGroup {
 class TimelineView : public ftxui::ComponentBase {
   public:
     // onOpen is called with the todo of a block, to show it
-    TimelineView(AppState &state, function<void(const Todo *)> onOpen);
+    TimelineView(AppState &state, std::function<void(const Todo *)> onOpen);
 
-    Element OnRender() override;
-    bool OnEvent(Event event) override;
+    ftxui::Element OnRender() override;
+    bool OnEvent(ftxui::Event event) override;
 
   private:
     AppState &_state;
-    function<void(const Todo *)> _onOpen;
+    std::function<void(const Todo *)> _onOpen;
 
-    int selectedIndex = 0;
+    int _selectedIndex = 0;
     // What is selected, to find it again when the blocks change. Events can
     // arrive at any time. The todo is only for comparing, since it can be gone.
     struct Selection {
         Date day;
         const Todo *todo;
-        string eventId;
+        std::string eventId;
         TimeRange time;
     };
-    optional<Selection> _selection;
+    std::optional<Selection> _selection;
     // the row in the middle after scrolling by hand, until something is selected
-    optional<int> _scrolledRow;
+    std::optional<int> _scrolledRow;
 
     // for editing a session
-    shared_ptr<TextPrompt> _prompt;
+    std::shared_ptr<TextPrompt> _prompt;
 
-    vector<TimeBlock> getBlocks();
-    void select(const vector<TimeBlock> &blocks, int index);
-    void updateSelection(const vector<TimeBlock> &blocks);
+    std::vector<TimeBlock> getBlocks();
+    void select(const std::vector<TimeBlock> &blocks, int index);
+    void updateSelection(const std::vector<TimeBlock> &blocks);
     void startEditingSession(const TimeBlock &block);
     void saveSession();
     void removeSession(const TimeBlock &block);
 
     bool isToday() const;
     int currentRow() const;
-    int scrollRow(const vector<TimeBlock> &blocks) const;
-    void scroll(const vector<TimeBlock> &blocks, int rows);
-    string summary(const vector<TimeBlock> &blocks) const;
-    Element hourLabels();
-    Element emptyRows(int firstRow, int endRow, int width);
-    Element blockElement(const TimeBlock &block, bool isSelected, int width);
-    Element groupElement(const BlockGroup &group,
-                         const vector<TimeBlock> &blocks, int width);
+    int scrollRow(const std::vector<TimeBlock> &blocks) const;
+    void scroll(const std::vector<TimeBlock> &blocks, int rows);
+    std::string summary(const std::vector<TimeBlock> &blocks) const;
+    ftxui::Element hourLabels();
+    ftxui::Element emptyRows(int firstRow, int endRow, int width);
+    ftxui::Element blockElement(const TimeBlock &block, bool isSelected,
+                                int width);
+    ftxui::Element groupElement(const BlockGroup &group,
+                                const std::vector<TimeBlock> &blocks,
+                                int width);
 };
 
-Component CreateTimelineView(AppState &state,
-                             function<void(const Todo *)> onOpen);
+ftxui::Component CreateTimelineView(AppState &state,
+                                    std::function<void(const Todo *)> onOpen);

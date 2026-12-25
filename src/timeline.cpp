@@ -4,6 +4,8 @@
 #include "widgets.hpp"
 #include <algorithm>
 #include <ftxui/screen/string.hpp>
+using namespace std;
+using namespace ftxui;
 
 const string TITLE = "[2] timeline";
 
@@ -151,11 +153,11 @@ int TimelineView::currentRow() const {
 }
 
 void TimelineView::select(const vector<TimeBlock> &blocks, int index) {
-    selectedIndex = max(min(index, (int)blocks.size() - 1), 0);
+    _selectedIndex = max(min(index, (int)blocks.size() - 1), 0);
     _selection = Selection{_state.chosenDay, nullptr, "", {}};
     if (blocks.empty())
         return;
-    const TimeBlock &block = blocks[selectedIndex];
+    const TimeBlock &block = blocks[_selectedIndex];
     _selection->todo = block.todo;
     _selection->eventId = block.event ? block.event->id : "";
     _selection->time = block.time;
@@ -176,12 +178,12 @@ void TimelineView::updateSelection(const vector<TimeBlock> &blocks) {
         const TimeBlock &block = blocks[i];
         if (block.todo == _selection->todo && block.time == _selection->time &&
             (!block.event || block.event->id == _selection->eventId)) {
-            selectedIndex = i;
+            _selectedIndex = i;
             return;
         }
     }
     // it is gone, so take the one that is in its place
-    select(blocks, selectedIndex);
+    select(blocks, _selectedIndex);
 }
 
 bool TimelineView::OnEvent(Event event) {
@@ -213,14 +215,14 @@ bool TimelineView::OnEvent(Event event) {
     // the rest needs a block
     if (blocks.empty())
         return false;
-    const TimeBlock &selected = blocks[selectedIndex];
+    const TimeBlock &selected = blocks[_selectedIndex];
 
     if (event == Event::j) {
-        select(blocks, selectedIndex + 1);
+        select(blocks, _selectedIndex + 1);
         _scrolledRow = nullopt;
         return true;
     } else if (event == Event::k) {
-        select(blocks, selectedIndex - 1);
+        select(blocks, _selectedIndex - 1);
         _scrolledRow = nullopt;
         return true;
     } else if (selected.event && event == Event::Return) {
@@ -257,7 +259,7 @@ void TimelineView::startEditingSession(const TimeBlock &block) {
 void TimelineView::saveSession() {
     vector<TimeBlock> blocks = getBlocks();
     updateSelection(blocks);
-    if (blocks.empty() || !blocks[selectedIndex].todo) {
+    if (blocks.empty() || !blocks[_selectedIndex].todo) {
         _prompt->close();
         return;
     }
@@ -276,7 +278,7 @@ void TimelineView::saveSession() {
     }
     _prompt->close();
 
-    const TimeBlock &block = blocks[selectedIndex];
+    const TimeBlock &block = blocks[_selectedIndex];
     Session before = {_state.chosenDay, block.time}, after = parsed->front();
     vector<Session> sessions = block.todo->sessions;
     replace(sessions.begin(), sessions.end(), before, after);
@@ -325,7 +327,7 @@ int TimelineView::scrollRow(const vector<TimeBlock> &blocks) const {
         return *_scrolledRow;
     bool isActive = _state.activePanel == PanelID::Timeline;
     if (!blocks.empty() && (isActive || !isToday())) {
-        const TimeBlock &block = blocks[selectedIndex];
+        const TimeBlock &block = blocks[_selectedIndex];
         // the start matters the most when all of it doesn't fit
         return min((block.firstRow + block.endRow) / 2, block.firstRow + 3);
     }
@@ -472,7 +474,7 @@ Element TimelineView::groupElement(const BlockGroup &group,
         visible = max(width / MIN_LANE_WIDTH, 1);
         // move sideways to keep the selected one visible
         for (int i : group.blocks) {
-            if (i == selectedIndex)
+            if (i == _selectedIndex)
                 firstLane = max(blocks[i].lane - visible + 1, 0);
         }
     }
@@ -490,7 +492,7 @@ Element TimelineView::groupElement(const BlockGroup &group,
             if (block.lane != lane)
                 continue;
             column.push_back(emptyRows(row, block.firstRow, laneWidth));
-            bool isSelected = i == selectedIndex &&
+            bool isSelected = i == _selectedIndex &&
                               _state.activePanel == PanelID::Timeline;
             // a gap separates it from the next lane
             bool isLast = lane == group.lanes - 1;

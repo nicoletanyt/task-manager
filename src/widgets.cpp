@@ -1,6 +1,8 @@
 #include "widgets.hpp"
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/string.hpp>
+using namespace std;
+using namespace ftxui;
 
 // Stops lines from joining up when they touch. Otherwise the boxes and rules in
 // a panel connect to its frame, and to each other.

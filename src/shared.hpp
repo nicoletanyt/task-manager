@@ -4,17 +4,16 @@
 #include "todo.hpp"
 #include <string>
 #include <vector>
-using namespace std;
 
 // Confirm is while waiting for a yes or no
 enum class Mode { Normal, Insert, Confirm };
-string modeToString(Mode mode);
+std::string modeToString(Mode mode);
 
 // the panel that the keys are for
 enum class PanelID { Calendar, Timeline, Tasks, Dump };
 
 struct AppState {
-    vector<Todo> todos;
+    std::vector<Todo> todos;
     // the current time, which updateClock() keeps up to date
     Date today = {};
     int currentMinute = 0; // since midnight
@@ -29,11 +28,11 @@ struct AppState {
     bool isHelpOpen = false;
     Notification notification = {};
     // the calendars from calendar.json, for their names and colors
-    vector<CalendarSource> calendars = {};
+    std::vector<CalendarSource> calendars = {};
     // from Google Calendar, for the months that have been fetched
     EventsByMonth events = {};
     // what is being done in the background, or empty
-    string syncStatus = "";
+    std::string syncStatus = "";
 };
 
 void updateClock(AppState &state);

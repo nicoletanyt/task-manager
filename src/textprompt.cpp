@@ -2,6 +2,8 @@
 #include "shared.hpp"
 #include "widgets.hpp"
 #include <ftxui/component/component.hpp>
+using namespace std;
+using namespace ftxui;
 
 TextPrompt::TextPrompt(Mode &mode) : _mode(mode) {
     InputOption option;

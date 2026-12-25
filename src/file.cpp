@@ -5,6 +5,19 @@
 #include <fstream>
 #include <sys/stat.h>
 #include <unistd.h>
+using namespace std;
+
+string dataFolder() {
+    error_code error;
+    filesystem::path app = filesystem::read_symlink("/proc/self/exe", error);
+    if (error)
+        return "../data";
+    return (app.parent_path().parent_path() / "data").string();
+}
+
+string fileName(const string &path) {
+    return filesystem::path(path).filename().string();
+}
 
 optional<string> loadFile(const string &path) {
     ifstream file(path);

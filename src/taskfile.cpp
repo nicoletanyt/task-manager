@@ -1,5 +1,6 @@
 #include "taskfile.hpp"
 #include <sstream>
+using namespace std;
 
 static const TaskStatus ALL_STATUSES[] = {TaskStatus::Todo, TaskStatus::Doing,
                                           TaskStatus::Done};

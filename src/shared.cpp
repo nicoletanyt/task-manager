@@ -3,6 +3,7 @@
 #include <ftxui/screen/terminal.hpp>
 #include <string>
 using namespace std;
+using namespace ftxui;
 
 string modeToString(Mode mode) {
     switch (mode) {

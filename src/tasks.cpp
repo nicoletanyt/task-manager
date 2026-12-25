@@ -10,6 +10,8 @@
 #include <ftxui/dom/elements.hpp>
 #include <string>
 #include <vector>
+using namespace std;
+using namespace ftxui;
 
 // only counts the direct subtasks
 static string subtaskProgress(const Todo &todo) {
@@ -78,13 +80,11 @@ bool TaskView::OnEvent(Event event) {
             startAddingTodo();
             return true;
         } else if (event == Event::j) {
-            selectedIndex = min(selectedIndex + 1,
+            _selectedIndex = min(_selectedIndex + 1,
                                 max((int)getRows().size() - 1, 0));
-            selectedTodo();
             return true;
         } else if (event == Event::k) {
-            selectedIndex = max(selectedIndex - 1, 0);
-            selectedTodo();
+            _selectedIndex = max(_selectedIndex - 1, 0);
             return true;
         } else if (event == Event::i) {
             startAddingSubtask();
@@ -253,7 +253,7 @@ void TaskView::deleteTodo() {
 
     // the last row may be gone, so keep the selection on the list
     int lastIndex = (int)getRows().size() - 1;
-    selectedIndex = max(min(selectedIndex, lastIndex), 0);
+    _selectedIndex = max(min(_selectedIndex, lastIndex), 0);
 }
 
 void TaskView::startEditingDates(DateField field) {
@@ -293,9 +293,9 @@ void TaskView::openDetails() {
         return;
     vector<int> path;
     findPath(_state.todos, todo, path);
-    _detailViews.push_back({path, selectedIndex});
+    _detailViews.push_back({path, _selectedIndex});
     _state.isDetailOpen = true;
-    selectedIndex = 0;
+    _selectedIndex = 0;
 }
 
 void TaskView::openTask(const Todo *todo) {
@@ -304,7 +304,7 @@ void TaskView::openTask(const Todo *todo) {
         return;
     _detailViews = {{path, 0}};
     _state.isDetailOpen = true;
-    selectedIndex = 0;
+    _selectedIndex = 0;
 
     // going back selects it in the list, or the parent that it is folded in
     vector<Todo *> chain = openTodoChain();
@@ -318,7 +318,7 @@ void TaskView::openTask(const Todo *todo) {
 void TaskView::closeDetails() {
     if (_detailViews.empty())
         return;
-    selectedIndex = _detailViews.back().previousIndex;
+    _selectedIndex = _detailViews.back().previousIndex;
     _detailViews.pop_back();
     _state.isDetailOpen = !_detailViews.empty();
 }
@@ -356,9 +356,9 @@ vector<Row> TaskView::getRows() {
 
 Todo *TaskView::selectedTodo() {
     vector<Row> rows = getRows();
-    if (selectedIndex < 0 || selectedIndex >= (int)rows.size())
+    if (_selectedIndex < 0 || _selectedIndex >= (int)rows.size())
         return nullptr;
-    return rows[selectedIndex].todo;
+    return rows[_selectedIndex].todo;
 }
 
 // one element per date and per time, so that they can wrap
@@ -511,13 +511,13 @@ Element TaskView::taskList(const vector<Row> &rows) {
         bool isOpenTodo = &todo == openTodo();
         items.push_back(
             {.content = isOpenTodo ? taskDetails(todo)
-                                   : taskItem(rows[i], i == selectedIndex),
+                                   : taskItem(rows[i], i == _selectedIndex),
              .isDone = todo.status == TaskStatus::Done,
              .isPriority = todo.isPriority,
              .canFill = !isOpenTodo,
              .below = isOpenTodo ? subtasksHeader(todo) : nullptr});
     }
-    return selectableList(items, selectedIndex,
+    return selectableList(items, _selectedIndex,
                           _state.activePanel == PanelID::Tasks);
 }
 
@@ -526,16 +526,16 @@ void TaskView::load() {
     _canSave = content.has_value();
     if (!content) {
         _state.notification.show(NotificationType::Error,
-                           "Could not load " + _filename);
+                           "Could not load " + fileName(_filename));
         return;
     }
-    // Without a file there are no todos yet. Without its folder, the app was
-    // likely started from the wrong place.
+    // Without a file there are no todos yet, but without its folder they can't
+    // be saved either
     error_code error;
-    filesystem::path folder = filesystem::absolute(_filename).parent_path();
+    filesystem::path folder = filesystem::path(_filename).parent_path();
     if (!filesystem::is_directory(folder, error)) {
         _state.notification.show(NotificationType::Error,
-                           "There is no folder for " + _filename);
+                           "There is no folder " + folder.string());
         return;
     }
     _state.todos = parseTodos(*content);
@@ -545,7 +545,7 @@ void TaskView::load() {
 bool TaskView::save() {
     if (!_canSave) {
         _state.notification.show(NotificationType::Error,
-                           "Not saved, since " + _filename +
+                           "Not saved, since " + fileName(_filename) +
                                " could not be loaded");
         return false;
     }
@@ -555,7 +555,7 @@ bool TaskView::save() {
         _state.notification.show(NotificationType::Success, "Todos saved");
     else
         _state.notification.show(NotificationType::Error,
-                           "Could not save to " + _filename);
+                           "Could not save to " + fileName(_filename));
     return isWritten;
 }
 

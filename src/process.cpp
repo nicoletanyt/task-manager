@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
+using namespace std;
 
 // starts a program that reads from and writes to these, or to nothing for -1
 static optional<pid_t> startProcess(const vector<string> &arguments, int input,

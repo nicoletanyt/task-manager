@@ -15,6 +15,8 @@
 #include <sys/socket.h>
 #include <tuple>
 #include <unistd.h>
+using namespace std;
+
 using json = nlohmann::json;
 
 // can be changed when building, to test without Google

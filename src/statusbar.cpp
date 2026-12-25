@@ -2,6 +2,8 @@
 #include "widgets.hpp"
 #include <ftxui/screen/string.hpp>
 #include <ftxui/screen/terminal.hpp>
+using namespace std;
+using namespace ftxui;
 
 struct KeyHint {
     string key;

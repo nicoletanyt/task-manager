@@ -1,6 +1,8 @@
 #include "theme.hpp"
 #include <algorithm>
 #include <map>
+using namespace std;
+using namespace ftxui;
 
 optional<Color> theme::parseColor(const string &value) {
     static const map<string, string> NAMES = {

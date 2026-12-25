@@ -14,7 +14,7 @@
 // stops when this goes out of scope.
 class GoogleSync {
   public:
-    GoogleSync(App &app, AppState &state, const string &folder);
+    GoogleSync(ftxui::App &app, AppState &state, const std::string &folder);
     ~GoogleSync();
 
     // Fetches the month of the chosen day if it isn't loaded yet. Call it after
@@ -27,32 +27,32 @@ class GoogleSync {
   private:
     struct Request {
         Month month;
-        vector<CalendarSource> calendars;
+        std::vector<CalendarSource> calendars;
         // whether the user asked for it. Only then can the browser be opened
         bool isManual;
     };
 
-    App &_app;
+    ftxui::App &_app;
     AppState &_state;
     // the last month that was requested, and the ones that are up to date
-    optional<Month> _shownMonth;
-    set<Month> _loadedMonths;
+    std::optional<Month> _shownMonth;
+    std::set<Month> _loadedMonths;
     CalendarList _calendars;
 
     // shared with the thread. Only the newest request matters
-    mutex _mutex;
-    condition_variable _changed;
-    optional<Request> _pending;
-    atomic<bool> _isStopped = false;
-    atomic<bool> _isSigningIn = false;
+    std::mutex _mutex;
+    std::condition_variable _changed;
+    std::optional<Request> _pending;
+    std::atomic<bool> _isStopped = false;
+    std::atomic<bool> _isSigningIn = false;
 
     // only used by the thread
-    const string _folder;
+    const std::string _folder;
     GoogleCalendar _google;
     EventsByMonth _events;
 
     // last, since it uses the ones above
-    thread _thread;
+    std::thread _thread;
 
     Month chosenMonth() const;
     // shows what is wrong with the file, if anything
@@ -61,5 +61,5 @@ class GoogleSync {
     bool shouldCancel();
     void run();
     void handle(const Request &request);
-    void post(function<void()> change);
+    void post(std::function<void()> change);
 };

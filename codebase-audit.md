@@ -4,6 +4,8 @@ Audited at commit `319b1e9` ("added priority for tasks"), 25 December 2026.
 
 This covers all of `src/`, plus the FTXUI behaviour it relies on, checked in the vendored source. Nothing was built or run, so every bug below comes from reading the code. Reproduce each one before fixing it.
 
+**Status:** all five phases are done. The findings and line numbers below describe the code as it was at that commit. Where the result differs from the proposal: `src/` stayed flat instead of getting folders, and `listItem()` became a part of `selectableList()`.
+
 ## Action plan summary
 
 | Phase | Goal | Fixes |

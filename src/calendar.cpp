@@ -6,32 +6,27 @@
 #include <ftxui/dom/elements.hpp>
 #include <string>
 using namespace std;
+using namespace ftxui;
 
 const string MONTH_NAMES[12] = {
     "January", "February", "March",     "April",   "May",      "June",
     "July",    "August",   "September", "October", "November", "December"};
 
-// a todo with a date on some day, and which of its dates that is
-struct DayEntry {
-    const Todo *todo;
-    DateField field;
-};
-
-// everything on that day that isn't done yet, including subtasks
-static vector<DayEntry> getDayEntries(const vector<Todo> &todos,
-                                      const Date &day) {
-    vector<DayEntry> entries;
+// Adds the todos of a month that aren't done yet, including subtasks, to their
+// days. Only the first one is kept for each kind of date.
+static void collectMarks(const vector<Todo> &todos, int month, int year,
+                         vector<DayMarks> &marks) {
     for (const Todo &todo : todos) {
-        for (DateField field : ALL_DATE_FIELDS) {
-            vector<Date> dates = getDates(todo, field);
-            if (todo.status != TaskStatus::Done &&
-                find(dates.begin(), dates.end(), day) != dates.end())
-                entries.push_back({&todo, field});
+        if (todo.status != TaskStatus::Done) {
+            for (DateField field : ALL_DATE_FIELDS) {
+                for (const Date &date : getDates(todo, field)) {
+                    if (date.month == month && date.year == year)
+                        marks[date.day - 1].emplace(field, &todo);
+                }
+            }
         }
-        vector<DayEntry> sub = getDayEntries(todo.subtasks, day);
-        entries.insert(entries.end(), sub.begin(), sub.end());
+        collectMarks(todo.subtasks, month, year, marks);
     }
-    return entries;
 }
 
 CalendarView::CalendarView(AppState &state)
@@ -109,7 +104,7 @@ bool CalendarView::OnEvent(Event event) {
 }
 
 // the number in a box, with a dot on its bottom border for each kind of date
-Element CalendarView::dayCell(const Date &day) {
+Element CalendarView::dayCell(const Date &day, const DayMarks &marks) {
     string number = (day.day < 10 ? "0" : "") + to_string(day.day);
     // the fill is set on the inside of the box, not on its border
     Element inside = text(number) | center;
@@ -118,20 +113,16 @@ Element CalendarView::dayCell(const Date &day) {
     else if (day == _state.chosenDay)
         inside |= bgcolor(theme::SELECTION);
     // the outline shows where the keys move from, even on top of today's fill
-    bool isCursor = day == _state.chosenDay && _state.activePanel == PanelID::Calendar;
+    bool isCursor =
+        day == _state.chosenDay && _state.activePanel == PanelID::Calendar;
     Element cell =
         inside |
         borderStyled(LIGHT, isCursor ? theme::ACCENT : theme::BORDER);
 
-    vector<DayEntry> entries = getDayEntries(_state.todos, day);
     Elements dots;
-    for (DateField field : ALL_DATE_FIELDS) {
-        auto entry = find_if(entries.begin(), entries.end(),
-                             [&](const DayEntry &e) { return e.field == field; });
-        if (entry != entries.end())
-            dots.push_back(text("●") |
-                           color(dateColor(*entry->todo, field, _state.today)));
-    }
+    // in the order of ALL_DATE_FIELDS
+    for (const auto &[field, todo] : marks)
+        dots.push_back(text("●") | color(dateColor(*todo, field, _state.today)));
     if (!dots.empty())
         cell = dbox({cell, vbox({filler(), hbox(dots) | center})});
     return cell;
@@ -153,8 +144,10 @@ Element CalendarView::grid() {
     Elements cells;
     for (int i = 0; i < daysBefore; i++)
         cells.push_back(emptyCell());
-    for (int i = 1; i <= getDaysInMonth(month, year); i++)
-        cells.push_back(dayCell({i, month, year}));
+    vector<DayMarks> marks(getDaysInMonth(month, year));
+    collectMarks(_state.todos, month, year, marks);
+    for (int i = 1; i <= (int)marks.size(); i++)
+        cells.push_back(dayCell({i, month, year}, marks[i - 1]));
     // add the rest to make it multiple of 7
     while (cells.size() % 7 != 0)
         cells.push_back(emptyCell());

@@ -1,6 +1,8 @@
 #include "googlesync.hpp"
 #include "theme.hpp"
 #include <chrono>
+using namespace std;
+using namespace ftxui;
 
 // moving through the months quickly only fetches the last one
 const chrono::milliseconds SETTLE_TIME(300);

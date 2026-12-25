@@ -4,12 +4,12 @@
 #include <ftxui/screen/color.hpp>
 #include <optional>
 #include <string>
-using namespace ftxui;
-using namespace std;
 
 // Kanagawa Dragon. The background is left to the terminal. When colors are
 // nested, FTXUI keeps the innermost one, so set states on the content itself.
 namespace theme {
+using ftxui::Color;
+
 inline const Color TEXT = Color::RGB(0xc5, 0xc9, 0xc5);
 inline const Color MUTED = Color::RGB(0xa6, 0xa6, 0x9c);
 inline const Color FAINT = Color::RGB(0x7a, 0x83, 0x82);
@@ -41,15 +41,15 @@ inline const Color ON_ACCENT = Color::RGB(0x18, 0x16, 0x16);
 
 // A color of the theme by its name, such as "blue", or a hex value, such as
 // "#8ba4b0". Returns nothing if it is neither.
-optional<Color> parseColor(const string &value);
+std::optional<Color> parseColor(const std::string &value);
 } // namespace theme
 
 // From Nerd Fonts, one column wide each
 namespace icons {
-inline const string ASSIGNED = "\uf073"; // calendar
-inline const string TARGET = "\uf140";   // bullseye
-inline const string DUE = "\uf024";      // flag
-inline const string OVERDUE = "\uf071";  // warning
-inline const string NOTE = "\uf249";     // sticky note
-inline const string LOCATION = "\uf041"; // map marker
+inline const std::string ASSIGNED = "\uf073"; // calendar
+inline const std::string TARGET = "\uf140";   // bullseye
+inline const std::string DUE = "\uf024";      // flag
+inline const std::string OVERDUE = "\uf071";  // warning
+inline const std::string NOTE = "\uf249";     // sticky note
+inline const std::string LOCATION = "\uf041"; // map marker
 } // namespace icons

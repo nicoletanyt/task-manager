@@ -1,5 +1,6 @@
 #include "calendar.hpp"
 #include "dump.hpp"
+#include "file.hpp"
 #include "googlesync.hpp"
 #include "notification.hpp"
 #include "shared.hpp"
@@ -11,15 +12,13 @@
 #include <condition_variable>
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component_base.hpp>
-#include <ftxui/dom/deprecated.hpp>
-
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <mutex>
+#include <optional>
 #include <thread>
-
 using namespace std;
 using namespace ftxui;
 
@@ -34,8 +33,19 @@ class ClockTicker {
             lock_guard<mutex> lock(_mutex);
             _isStopped = true;
         }
-        _stop.notify_one();
+        _changed.notify_one();
         _thread.join();
+    }
+
+    // also wakes it up at this time, once. Replaces the last one
+    void wakeAt(chrono::steady_clock::time_point time) {
+        {
+            lock_guard<mutex> lock(_mutex);
+            if (_wakeTime == time)
+                return;
+            _wakeTime = time;
+        }
+        _changed.notify_one();
     }
 
   private:
@@ -43,16 +53,27 @@ class ClockTicker {
         unique_lock<mutex> lock(_mutex);
         while (true) {
             chrono::seconds untilNextMinute(60 - time(nullptr) % 60);
-            if (_stop.wait_for(lock, untilNextMinute,
-                               [this] { return _isStopped; }))
+            auto next = chrono::steady_clock::now() + untilNextMinute;
+            auto planned = _wakeTime;
+            if (planned)
+                next = min(next, *planned);
+            bool isChanged = _changed.wait_until(lock, next, [&] {
+                return _isStopped || _wakeTime != planned;
+            });
+            if (_isStopped)
                 return;
+            if (isChanged)
+                continue;
+            if (planned && *planned <= next)
+                _wakeTime = nullopt;
             app.PostEvent(Event::Custom);
         }
     }
 
     mutex _mutex;
-    condition_variable _stop;
+    condition_variable _changed;
     bool _isStopped = false;
+    optional<chrono::steady_clock::time_point> _wakeTime;
     // last, since it uses the ones above
     thread _thread;
 };
@@ -67,9 +88,10 @@ int main() {
 
     auto app = App::Fullscreen();
 
+    string folder = dataFolder();
     Component calendar = CreateCalendarView(state);
-    shared_ptr<TaskView> tasks = CreateTaskView(state, "../data/todo.txt");
-    shared_ptr<DumpView> dump = CreateDumpView(state, "../data/dump.txt");
+    shared_ptr<TaskView> tasks = CreateTaskView(state, folder + "/todo.txt");
+    shared_ptr<DumpView> dump = CreateDumpView(state, folder + "/dump.txt");
 
     // the tasks and the task dump share the same place, so going to one of them
     // also shows it
@@ -101,7 +123,7 @@ int main() {
             });
         });
 
-    GoogleSync googleSync(app, state, "../data/google");
+    GoogleSync googleSync(app, state, folder + "/google");
 
     // whether to leave out the rest of a pasted text
     bool isSkippingPaste = false;
@@ -196,8 +218,13 @@ int main() {
         return true;
     });
 
+    ClockTicker ticker(app);
+
     // drawn on top, so that the layout below doesn't move
     component |= Renderer([&](Element content) {
+        // to draw again without the message
+        if (state.notification.isVisible())
+            ticker.wakeAt(state.notification.expiresAt);
         // not while typing, since the inputs are at the bottom too
         Element message = state.mode == Mode::Insert ? emptyElement()
                                                      : notification->Render();
@@ -207,7 +234,6 @@ int main() {
                color(theme::TEXT);
     });
 
-    ClockTicker ticker(app);
     app.Loop(component);
 
     return 0;

@@ -5,19 +5,17 @@
 #include <ftxui/dom/elements.hpp>
 #include <functional>
 #include <string>
-using namespace ftxui;
-using namespace std;
 
 enum class Mode;
 
 struct PromptOptions {
-    string label;
-    string placeholder;
+    std::string label;
+    std::string placeholder;
     // what to start with
-    string text = "";
+    std::string text = "";
     // Called on enter. It has to call close(), or setError() to keep the text
     // so that it can be corrected.
-    function<void()> onSubmit;
+    std::function<void()> onSubmit;
 };
 
 // A line of text to type in. The app is in the insert mode while it is open, and
@@ -30,21 +28,21 @@ class TextPrompt : public ftxui::ComponentBase {
     void close();
     bool isOpen() const { return _isOpen; }
 
-    const string &text() const { return _text; }
+    const std::string &text() const { return _text; }
     // to type another one
     void clear();
     // shown until the text changes
-    void setError(const string &error) { _error = error; }
+    void setError(const std::string &error) { _error = error; }
 
-    Element OnRender() override;
-    bool OnEvent(Event event) override;
+    ftxui::Element OnRender() override;
+    bool OnEvent(ftxui::Event event) override;
 
   private:
     Mode &_mode;
-    Component _input;
+    ftxui::Component _input;
     PromptOptions _options;
-    string _text = "";
+    std::string _text = "";
     int _cursor = 0;
-    string _error = "";
+    std::string _error = "";
     bool _isOpen = false;
 };

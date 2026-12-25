@@ -5,6 +5,8 @@
 #include "widgets.hpp"
 #include <algorithm>
 #include <ftxui/component/app.hpp>
+using namespace std;
+using namespace ftxui;
 
 DumpView::DumpView(AppState &state, string filename)
     : _state(state), _filename(filename),
@@ -17,7 +19,7 @@ DumpView::DumpView(AppState &state, string filename)
         _items = parseDump(*content);
     else
         _state.notification.show(NotificationType::Error,
-                                 "Could not load " + _filename);
+                                 "Could not load " + fileName(_filename));
 }
 
 Element DumpView::OnRender() {
@@ -143,7 +145,7 @@ bool DumpView::save() {
         _hasChanges = false;
     else
         _state.notification.show(NotificationType::Error,
-                                 "Could not save to " + _filename);
+                                 "Could not save to " + fileName(_filename));
     return isWritten;
 }
 

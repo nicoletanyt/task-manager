@@ -1,5 +1,7 @@
 #include "taskstyle.hpp"
 #include "theme.hpp"
+using namespace std;
+using namespace ftxui;
 
 Element statusIcon(TaskStatus status) {
     switch (status) {

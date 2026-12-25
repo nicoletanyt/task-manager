@@ -10,22 +10,20 @@
 #include <optional>
 #include <string>
 #include <vector>
-using namespace ftxui;
-using namespace std;
 
 // a todo that is open in the detail view
 struct DetailView {
     // the index at each level of nesting, which stays valid when todos move
-    vector<int> path;
+    std::vector<int> path;
     // what to select again when going back
     int previousIndex;
 };
 
 class TaskView : public ftxui::ComponentBase {
   public:
-    TaskView(AppState &state, string filename);
-    Element OnRender() override;
-    bool OnEvent(Event event) override;
+    TaskView(AppState &state, std::string filename);
+    ftxui::Element OnRender() override;
+    bool OnEvent(ftxui::Event event) override;
     // opens any todo in the detail view, even when its parents are folded
     void openTask(const Todo *todo);
     // Shows whether it worked. Fails without writing anything when there is a
@@ -34,27 +32,27 @@ class TaskView : public ftxui::ComponentBase {
 
   private:
     AppState &_state;
-    string _filename;
+    std::string _filename;
     // false when there is a file that can't be read
     bool _canSave = false;
-    int selectedIndex = 0;
+    int _selectedIndex = 0;
     // the last one is shown, and the list of all todos when it is empty
-    vector<DetailView> _detailViews;
+    std::vector<DetailView> _detailViews;
 
     // for everything that is typed
-    shared_ptr<TextPrompt> _prompt;
+    std::shared_ptr<TextPrompt> _prompt;
 
-    Element deleteConfirmation(const Todo &todo);
-    Element taskList(const vector<Row> &rows);
-    Elements dateElements(const Todo &todo, DateField field);
-    Element taskSummary(const Todo &todo);
-    Element taskItem(const Row &row, bool isSelected);
-    Element breadcrumbs();
-    Element taskDetails(const Todo &todo);
-    Element subtasksHeader(const Todo &todo);
-    vector<Row> getRows();
+    ftxui::Element deleteConfirmation(const Todo &todo);
+    ftxui::Element taskList(const std::vector<Row> &rows);
+    ftxui::Elements dateElements(const Todo &todo, DateField field);
+    ftxui::Element taskSummary(const Todo &todo);
+    ftxui::Element taskItem(const Row &row, bool isSelected);
+    ftxui::Element breadcrumbs();
+    ftxui::Element taskDetails(const Todo &todo);
+    ftxui::Element subtasksHeader(const Todo &todo);
+    std::vector<Row> getRows();
     Todo *selectedTodo();
-    vector<Todo *> openTodoChain();
+    std::vector<Todo *> openTodoChain();
     Todo *openTodo();
     void openDetails();
     void closeDetails();
@@ -77,4 +75,5 @@ class TaskView : public ftxui::ComponentBase {
     void load();
 };
 
-shared_ptr<TaskView> CreateTaskView(AppState &state, const string &filename);
+std::shared_ptr<TaskView> CreateTaskView(AppState &state,
+                                         const std::string &filename);

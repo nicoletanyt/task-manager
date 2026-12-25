@@ -8,26 +8,31 @@
 #include <ftxui/component/component_options.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
-using namespace ftxui;
+#include <map>
+#include <memory>
+#include <vector>
+
+// a todo for each kind of date that is on some day
+using DayMarks = std::map<DateField, const Todo *>;
 
 class CalendarView : public ftxui::ComponentBase {
   public:
     CalendarView(AppState &state);
 
-    Element OnRender() override;
-    bool OnEvent(Event event) override;
+    ftxui::Element OnRender() override;
+    bool OnEvent(ftxui::Event event) override;
 
   private:
     // The month of the chosen day is the one that is shown
     AppState &_state;
 
-    shared_ptr<TextPrompt> _prompt;
+    std::shared_ptr<TextPrompt> _prompt;
 
     // helper functions
     void goToDate();
 
-    Element dayCell(const Date &day);
-    Element grid();
+    ftxui::Element dayCell(const Date &day, const DayMarks &marks);
+    ftxui::Element grid();
 };
 
-Component CreateCalendarView(AppState &state);
+ftxui::Component CreateCalendarView(AppState &state);
