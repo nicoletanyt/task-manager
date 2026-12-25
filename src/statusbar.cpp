@@ -48,6 +48,7 @@ Element statusBar(const AppState &state) {
         hints = {{"a", "add"},
                  {"e", "edit"},
                  {"x", "check"},
+                 {"p", "priority"},
                  {"d", "delete"},
                  {"j/k", "move"}};
     } else {
@@ -55,6 +56,7 @@ Element statusBar(const AppState &state) {
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
                                            : KeyHint{"]", "open"});
         hints.insert(hints.end(), {{"x", "status"},
+                                   {"p", "priority"},
                                    {"n", "note"},
                                    {"A/T/D", "dates"},
                                    {"d", "delete"},
@@ -118,16 +120,17 @@ Element keyHelp(const AppState &state) {
                                        {"e", "edit the title"},
                                        {"n", "edit the note", icons::NOTE},
                                        {"x", "change the status"},
+                                       {"p", "toggle priority", "▌", theme::PRIORITY},
                                        {"d", "delete"},
                                        {"enter", "fold or unfold"},
-                                       {"]", "open the details"},
-                                       {"[", "go back"}});
+                                       {"]/[", "open details, go back"}});
     // in the same place as the tasks, like the panel itself
     if (state.isDumpShown)
         tasks = keyGroup("Task dump", {{"j/k", "move down or up"},
                                        {"a", "add items"},
                                        {"e", "edit"},
                                        {"x", "check or uncheck"},
+                                       {"p", "toggle priority", "▌", theme::PRIORITY},
                                        {"d", "delete"}});
     Element timeline = keyGroup("Timeline", {{"j/k", "change session"},
                                              {"↑/↓", "scroll"},

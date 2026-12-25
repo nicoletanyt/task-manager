@@ -13,6 +13,8 @@ using namespace std;
 struct DumpItem {
     string title;
     bool isDone = false;
+    // kept when the item is done, the same as for todos
+    bool isPriority = false;
 };
 
 // A scratchpad that takes the place of the tasks. It is separate from the todos,

@@ -27,6 +27,8 @@ const DateField ALL_DATE_FIELDS[] = {DateField::Assigned, DateField::Target,
 struct Todo {
     std::string title;
     TaskStatus status = TaskStatus::Todo;
+    // independent of the status, so it is kept when the todo is done
+    bool isPriority = false;
     // kept when the todo is done, but only shown while it isn't
     std::string statusNote = "";
     bool opened = false;
@@ -110,6 +112,7 @@ class TaskView : public ftxui::ComponentBase {
     void createNewSubtask();
     void toggleOpen();
     void cycleStatus();
+    void togglePriority();
     void startEditingNote();
     void saveNote();
     void startEditingTitle();

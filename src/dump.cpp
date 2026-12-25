@@ -8,6 +8,8 @@
 // checkboxes before the title in the file, the same as for todos
 static const string TODO_PREFIX = "[ ] ";
 static const string DONE_PREFIX = "[x] ";
+// on its own line, below an item with priority
+static const string PRIORITY_LINE = "\t@priority";
 
 static bool isBlank(const string &value) {
     return value.find_first_not_of(" \t\r") == string::npos;
@@ -57,15 +59,23 @@ Element DumpView::itemList() {
     for (int i = 0; i < (int)_items.size(); i++) {
         const DumpItem &item = _items[i];
         bool isSelected = i == _selectedIndex;
-        Element title = paragraph(item.title) |
-                        color(item.isDone ? theme::FAINT : theme::TEXT);
+        Color titleColor = item.isDone       ? theme::FAINT
+                           : item.isPriority ? theme::PRIORITY
+                                             : theme::TEXT;
+        Element title = paragraph(item.title) | color(titleColor);
         if (isSelected && isActive)
             title |= bold;
 
+        // the edge takes the place of the padding, so that nothing moves
+        Element edge = item.isPriority
+                           ? separatorCharacter("▌") | color(titleColor)
+                           : text(" ");
         Element row = hbox(
-            {text(" "),
+            {edge,
              statusIcon(item.isDone ? TaskStatus::Done : TaskStatus::Todo),
              title | flex, text(" ")});
+        if (item.isPriority && !item.isDone)
+            row |= bgcolor(theme::PRIORITY_FILL);
         if (isSelected) {
             row |= borderStyled(DASHED, isActive ? theme::TEXT : theme::BORDER);
             row |= focus;
@@ -105,6 +115,9 @@ bool DumpView::OnEvent(Event event) {
         openInput(true);
     } else if (event == Event::x) {
         _items[_selectedIndex].isDone = !_items[_selectedIndex].isDone;
+        itemsChanged();
+    } else if (event == Event::p) {
+        _items[_selectedIndex].isPriority = !_items[_selectedIndex].isPriority;
         itemsChanged();
     } else if (event == Event::d) {
         _items.erase(_items.begin() + _selectedIndex);
@@ -150,7 +163,7 @@ void DumpView::itemsChanged() {
     save();
 }
 
-// one line per item. Without a file, the dump is just empty.
+// one line per item, and one below it if it has priority. Without a file, the dump is just empty.
 bool DumpView::load() {
     ifstream file(_filename);
     if (!file.is_open()) {
@@ -162,6 +175,10 @@ bool DumpView::load() {
     while (getline(file, line)) {
         if (isBlank(line))
             continue;
+        if (!_items.empty() && line == PRIORITY_LINE) {
+            _items.back().isPriority = true;
+            continue;
+        }
         // lines without a checkbox are plain titles that are still to do
         DumpItem item = {.title = line};
         for (const string &prefix : {TODO_PREFIX, DONE_PREFIX}) {
@@ -185,9 +202,12 @@ bool DumpView::save() {
     bool isWritten = false;
     if (_isLoaded) {
         ofstream file(temporary);
-        for (const DumpItem &item : _items)
+        for (const DumpItem &item : _items) {
             file << (item.isDone ? DONE_PREFIX : TODO_PREFIX) << item.title
                  << "\n";
+            if (item.isPriority)
+                file << PRIORITY_LINE << "\n";
+        }
         file.close();
         isWritten = !file.fail() &&
                     rename(temporary.c_str(), _filename.c_str()) == 0;

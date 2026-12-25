@@ -124,6 +124,9 @@ bool setSessions(Todo &todo, DateField field, vector<Session> sessions) {
     return true;
 }
 
+// on its own line in the file, below a todo with priority
+static const string PRIORITY_LINE = "@priority";
+
 // shown before the dates of a field in the file
 static string datePrefix(DateField field) {
     return "@" + dateFieldLabel(field) + " ";
@@ -281,6 +284,9 @@ bool TaskView::OnEvent(Event event) {
         } else if (event == Event::x) {
             cycleStatus();
             return true;
+        } else if (event == Event::p) {
+            togglePriority();
+            return true;
         } else if (event == Event::n) {
             startEditingNote();
             return true;
@@ -387,6 +393,12 @@ void TaskView::cycleStatus() {
         todo->status = TaskStatus::Todo;
         break;
     }
+}
+
+void TaskView::togglePriority() {
+    Todo *todo = selectedTodo();
+    if (todo != nullptr)
+        todo->isPriority = !todo->isPriority;
 }
 
 void TaskView::startEditingNote() {
@@ -674,6 +686,13 @@ Element TaskView::breadcrumbs() {
     return hbox({text(" "), hflow(elements) | color(theme::MUTED) | flex});
 }
 
+// done todos are always faint, whether they have priority or not
+static Color titleColor(const Todo &todo) {
+    if (todo.status == TaskStatus::Done)
+        return theme::FAINT;
+    return todo.isPriority ? theme::PRIORITY : theme::TEXT;
+}
+
 // everything about the open todo, except for its subtasks
 Element TaskView::taskDetails(const Todo &todo) {
     auto detail = [](const string &icon, const string &label, Element value,
@@ -689,7 +708,7 @@ Element TaskView::taskDetails(const Todo &todo) {
     Elements elements = {
         hbox({statusIcon(todo.status),
               paragraph(todo.title) | bold |
-                  color(isDone ? theme::FAINT : theme::TEXT) | flex}),
+                  color(titleColor(todo)) | flex}),
         separatorEmpty(),
     };
 
@@ -731,7 +750,7 @@ Element TaskView::taskItem(const Row &row, bool isSelected) {
     string indentation = string((row.depth - 1) * 2, ' ');
     string arrow = todo.subtasks.empty() ? "  " : todo.opened ? "▾ " : "▸ ";
     Element title =
-        paragraph(todo.title) | color(isDone ? theme::FAINT : theme::TEXT);
+        paragraph(todo.title) | color(titleColor(todo));
     if (isSelected && _activePanel == PanelID::Tasks)
         title |= bold;
 
@@ -762,7 +781,13 @@ Element TaskView::taskList(const vector<Row> &rows) {
         bool isSelected = selectedIndex == i;
         Element item = isOpenTodo ? taskDetails(todo)
                                   : taskItem(rows[i], isSelected);
-        item = hbox({text(" "), item | flex, text(" ")});
+        // the edge takes the place of the padding, so that nothing moves
+        Element edge = todo.isPriority
+                           ? separatorCharacter("▌") | color(titleColor(todo))
+                           : text(" ");
+        item = hbox({edge, item | flex, text(" ")});
+        if (todo.isPriority && todo.status != TaskStatus::Done && !isOpenTodo)
+            item |= bgcolor(theme::PRIORITY_FILL);
         if (isSelected) {
             item |= borderStyled(DASHED, _activePanel == PanelID::Tasks
                                              ? theme::TEXT
@@ -837,6 +862,11 @@ bool TaskView::loadFromFile() {
             continue;
         }
 
+        if (lastTodo != nullptr && line == PRIORITY_LINE) {
+            lastTodo->isPriority = true;
+            continue;
+        }
+
         // so do its dates. Invalid ones load as a plain title below, so that
         // they are visible and don't get lost on the next save
         if (lastTodo != nullptr && loadDates(*lastTodo, line))
@@ -867,13 +897,15 @@ bool TaskView::loadFromFile() {
 
 // one line per todo, with a leading tab for each level of nesting. A status
 // note goes on its own line below, one level deeper and starting with "> ",
-// followed by a line for each kind of date that is set, such as "@due "
+// followed by one for its priority and a line for each kind of date that is set, such as "@due "
 static void writeTodos(ostream &out, const vector<Todo> &todos, int depth) {
     for (const Todo &todo : todos) {
         out << string(depth, '\t') << statusPrefix(todo.status) << todo.title
             << "\n";
         if (!todo.statusNote.empty())
             out << string(depth + 1, '\t') << "> " << todo.statusNote << "\n";
+        if (todo.isPriority)
+            out << string(depth + 1, '\t') << PRIORITY_LINE << "\n";
         for (DateField field : ALL_DATE_FIELDS) {
             vector<Session> sessions = getSessions(todo, field);
             if (!sessions.empty())

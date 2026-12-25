@@ -27,11 +27,15 @@ inline const Color ERROR = Color::RGB(0xe4, 0x68, 0x76);
 inline const Color ASSIGNED = Color::RGB(0x93, 0x8a, 0xa9);
 inline const Color TARGET = Color::RGB(0x7a, 0xa8, 0x9f);
 inline const Color DUE = Color::RGB(0xff, 0xa0, 0x66);
+// the title and the edge of a task with priority
+inline const Color PRIORITY = Color::RGB(0xe6, 0xc3, 0x84);
 // from Google Calendar, when the calendar has no color of its own
 inline const Color EVENT = Color::RGB(0x65, 0x85, 0x94);
 
 // fills, and the text on top of ACCENT
 inline const Color SELECTION = Color::RGB(0x2d, 0x4f, 0x67);
+// behind a task with priority
+inline const Color PRIORITY_FILL = Color::RGB(0x49, 0x44, 0x3c);
 // blocks in the timeline
 inline const Color BLOCK = Color::RGB(0x28, 0x27, 0x27);
 inline const Color BLOCK_ALTERNATE = Color::RGB(0x39, 0x38, 0x36);
