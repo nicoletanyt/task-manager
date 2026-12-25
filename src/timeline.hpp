@@ -52,6 +52,8 @@ class TimelineView : public ftxui::ComponentBase {
         TimeRange time;
     };
     optional<Selection> _selection;
+    // the row in the middle after scrolling by hand, until something is selected
+    optional<int> _scrolledRow;
 
     Component _sessionInput;
     string editedSession = "";
@@ -69,6 +71,7 @@ class TimelineView : public ftxui::ComponentBase {
     bool isToday() const;
     int currentRow() const;
     int scrollRow(const vector<TimeBlock> &blocks) const;
+    void scroll(const vector<TimeBlock> &blocks, int rows);
     string summary(const vector<TimeBlock> &blocks) const;
     Element hourLabels();
     Element emptyRows(int firstRow, int endRow, int width);

@@ -40,8 +40,9 @@ Element statusBar(const AppState &state) {
                  {"t", "today"},
                  {"g", "go to date"}};
     } else if (isTimeline) {
-        hints = {{"j/k", "session"}, {"h/l", "day"},    {"t", "today"},
-                 {"enter", "open"},  {"e", "edit"}, {"d", "remove"}};
+        hints = {{"j/k", "session"}, {"↑/↓", "scroll"}, {"h/l", "day"},
+                 {"t", "today"},     {"enter", "open"}, {"e", "edit"},
+                 {"d", "remove"}};
     } else {
         hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
@@ -112,6 +113,7 @@ Element keyHelp() {
                                        {"]", "open the details"},
                                        {"[", "go back"}});
     Element timeline = keyGroup("Timeline", {{"j/k", "change session"},
+                                             {"↑/↓", "scroll"},
                                              {"h/l", "change day"},
                                              {"t", "go to today"},
                                              {"enter", "open the task or event"},

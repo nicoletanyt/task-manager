@@ -5,6 +5,8 @@
 
 const int MINUTES_PER_ROW = 30;
 const int ROWS = MINUTES_IN_DAY / MINUTES_PER_ROW;
+// an hour at a time
+const int ROWS_PER_SCROLL = 60 / MINUTES_PER_ROW;
 // the time, and the marker for the current one
 const int LABEL_WIDTH = 6;
 // narrower blocks can't show a useful part of the title
@@ -166,6 +168,7 @@ void TimelineView::updateSelection(const vector<TimeBlock> &blocks) {
                blocks[index].time.end <= _state.currentMinute)
             index++;
         select(blocks, index);
+        _scrolledRow = nullopt;
         return;
     }
     for (size_t i = 0; i < blocks.size(); i++) {
@@ -193,21 +196,32 @@ bool TimelineView::OnEvent(Event event) {
         return true;
     } else if (event == Event::t) {
         _state.chosenDay = _state.today;
+        _scrolledRow = nullopt;
+        return true;
+    }
+
+    vector<TimeBlock> blocks = getBlocks();
+    updateSelection(blocks);
+    if (event == Event::ArrowDown) {
+        scroll(blocks, ROWS_PER_SCROLL);
+        return true;
+    } else if (event == Event::ArrowUp) {
+        scroll(blocks, -ROWS_PER_SCROLL);
         return true;
     }
 
     // the rest needs a block
-    vector<TimeBlock> blocks = getBlocks();
-    updateSelection(blocks);
     if (blocks.empty())
         return false;
     const TimeBlock &selected = blocks[selectedIndex];
 
     if (event == Event::j) {
         select(blocks, selectedIndex + 1);
+        _scrolledRow = nullopt;
         return true;
     } else if (event == Event::k) {
         select(blocks, selectedIndex - 1);
+        _scrolledRow = nullopt;
         return true;
     } else if (selected.event && event == Event::Return) {
         if (!openInBrowser(selected.event->link))
@@ -235,6 +249,8 @@ void TimelineView::startEditingSession(const TimeBlock &block) {
     editedSession = formatSession({_state.chosenDay, block.time});
     _sessionCursor = editedSession.size();
     _sessionError = "";
+    // show what is being edited
+    _scrolledRow = nullopt;
     _state.mode = Mode::Insert;
     _state.focusedInput = InputID::TimelineSession;
     _sessionInput->TakeFocus();
@@ -293,8 +309,20 @@ void TimelineView::removeSession(const TimeBlock &block) {
                                  " from " + truncate(block.todo->title, 30));
 }
 
-// the row that has to be visible
+void TimelineView::scroll(const vector<TimeBlock> &blocks, int rows) {
+    // The view stops at both ends of the day, and so does the middle row.
+    // Otherwise, scrolling back would do nothing at first.
+    int height = min(contentHeight() - calendarHeight() - 2, ROWS);
+    int first = (height - 1) / 2;
+    int last = ROWS - height + first;
+    int current = max(first, min(scrollRow(blocks), last));
+    _scrolledRow = max(first, min(current + rows, last));
+}
+
+// the row in the middle, except near the ends of the day
 int TimelineView::scrollRow(const vector<TimeBlock> &blocks) const {
+    if (_scrolledRow)
+        return *_scrolledRow;
     bool isActive = _state.activePanel == PanelID::Timeline;
     if (!blocks.empty() && (isActive || !isToday())) {
         const TimeBlock &block = blocks[selectedIndex];
