@@ -1,6 +1,7 @@
 #include "dump.hpp"
 #include "file.hpp"
 #include "listkeys.hpp"
+#include "righttabs.hpp"
 #include "taskfile.hpp"
 #include "taskstyle.hpp"
 #include "widgets.hpp"
@@ -21,6 +22,7 @@ DumpView::DumpView(AppState &state, string filename)
     else
         _state.notification.show(NotificationType::Error,
                                  "Could not load " + fileName(_filename));
+    updateItemsLeft();
 }
 
 static void addRows(vector<DumpRow> &rows, vector<DumpItem> &items, int depth) {
@@ -52,10 +54,9 @@ Element DumpView::OnRender() {
     vector<DumpRow> rows = getRows();
     int done = count_if(rows.begin(), rows.end(),
                         [](const DumpRow &row) { return row.item->isDone; });
-    Element view = viewPanel(
-        "[4] task dump", to_string(done) + "/" + to_string(rows.size()) + " done",
-        vbox({itemList(rows), filler(), input}),
-        _state.activePanel == PanelID::Dump);
+    Element view = rightPanel(
+        _state, to_string(done) + "/" + to_string(rows.size()) + " done",
+        vbox({itemList(rows), filler(), input}));
 
     if (_state.mode != Mode::Confirm || rows.empty())
         return view;
@@ -212,7 +213,15 @@ void DumpView::saveTitle() {
     itemsChanged();
 }
 
+void DumpView::updateItemsLeft() {
+    vector<DumpRow> rows = getRows();
+    _state.dumpItemsLeft =
+        count_if(rows.begin(), rows.end(),
+                 [](const DumpRow &row) { return !row.item->isDone; });
+}
+
 void DumpView::itemsChanged() {
+    updateItemsLeft();
     _hasChanges = true;
     save();
 }

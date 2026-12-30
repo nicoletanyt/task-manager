@@ -27,6 +27,7 @@ Element statusBar(const AppState &state) {
     bool isCalendar = state.activePanel == PanelID::Calendar;
     bool isTimeline = state.activePanel == PanelID::Timeline;
     bool isDump = state.activePanel == PanelID::Dump;
+    bool isToday = state.activePanel == PanelID::Today;
 
     // the most important ones first
     vector<KeyHint> hints, fixedHints;
@@ -54,6 +55,10 @@ Element statusBar(const AppState &state) {
                  {"j/k", "move"},
                  {"gg/G", "first/last"},
                  {"y", "copy"}};
+    } else if (isToday) {
+        hints = {{"x", "status"},     {"enter", "open"},
+                 {"p", "priority"},   {"j/k", "move"},
+                 {"gg/G", "first/last"}, {"y", "copy"}};
     } else {
         hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
@@ -69,10 +74,10 @@ Element statusBar(const AppState &state) {
                                    {"y", "copy"}});
     }
     if (state.mode == Mode::Normal) {
-        string otherPanel = state.isDumpShown ? "tasks" : "dump";
-        string shownPanel = state.isDumpShown ? "dump" : "tasks";
-        fixedHints = {{"4", otherPanel},
-                      {"tab", isCalendar   ? "timeline"
+        string shownPanel = state.rightPanel == PanelID::Today  ? "today"
+                            : state.rightPanel == PanelID::Dump ? "dump"
+                                                                : "tasks";
+        fixedHints = {{"tab", isCalendar   ? "timeline"
                               : isTimeline ? shownPanel
                                            : "calendar"},
                       {"?", "keys"},
@@ -133,7 +138,14 @@ Element keyHelp(const AppState &state) {
                                        {"enter", "fold or unfold"},
                                        {"]/[", "open details, go back"}});
     // in the same place as the tasks, like the panel itself
-    if (state.isDumpShown)
+    if (state.rightPanel == PanelID::Today)
+        tasks = keyGroup("Today", {{"j/k", "move down or up"},
+                                   {"gg/G", "go to the first or last"},
+                                   {"x", "change the status"},
+                                   {"enter", "open the task"},
+                                   {"y", "copy the title"},
+                                   {"p", "toggle priority", "▌", theme::PRIORITY}});
+    else if (state.rightPanel == PanelID::Dump)
         tasks = keyGroup("Task dump", {{"j/k", "move down or up"},
                                        {"gg/G", "go to the first or last"},
                                        {"a", "add items"},
@@ -162,8 +174,7 @@ Element keyHelp(const AppState &state) {
                               {"g", "go to a date"}}),
         separatorEmpty(),
         keyGroup("App", {{"tab", "change panel"},
-                         {"1/2/3", "go to a panel"},
-                         {"4", "tasks or task dump"},
+                         {"1-5", "go to a panel"},
                          {"w", "save"},
                          {"r", "sync Google Calendar"},
                          {"q", "save and quit"},

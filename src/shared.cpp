@@ -30,5 +30,7 @@ int contentHeight() { return Terminal::Size().dimy - 2; }
 
 int leftPanelWidth() { return Terminal::Size().dimx / 2; }
 
+int rightPanelWidth() { return Terminal::Size().dimx - leftPanelWidth(); }
+
 // the timeline gets the extra row when the height is odd
 int calendarHeight() { return contentHeight() / 2; }

@@ -8,6 +8,7 @@
 #include "tasks.hpp"
 #include "theme.hpp"
 #include "timeline.hpp"
+#include "today.hpp"
 #include <chrono>
 #include <condition_variable>
 #include <ftxui/component/app.hpp>
@@ -93,25 +94,37 @@ int main() {
     shared_ptr<TaskView> tasks = CreateTaskView(state, folder + "/todo.txt");
     shared_ptr<DumpView> dump = CreateDumpView(state, folder + "/dump.txt");
 
-    // the tasks and the task dump share the same place, so going to one of them
-    // also shows it
+    // the panels on the right share the same place, so going to one of them also
+    // shows it
     auto goToPanel = [&](PanelID panel) {
         state.activePanel = panel;
-        if (panel == PanelID::Tasks || panel == PanelID::Dump)
-            state.isDumpShown = panel == PanelID::Dump;
+        if (panel != PanelID::Calendar && panel != PanelID::Timeline)
+            state.rightPanel = panel;
     };
 
-    Component timeline = CreateTimelineView(state, [&](const Todo *todo) {
+    auto openTask = [&](const Todo *todo) {
         tasks->openTask(todo);
         goToPanel(PanelID::Tasks);
-    });
+    };
+    Component timeline = CreateTimelineView(state, openTask);
+    Component today = CreateTodayView(state, openTask);
+    auto shownOnRight = [&]() -> Component {
+        switch (state.rightPanel) {
+        case PanelID::Today:
+            return today;
+        case PanelID::Dump:
+            return dump;
+        default:
+            return tasks;
+        }
+    };
     Component notification = CreateNotificationView(state);
 
     // two columns of the same width, with two panels of the same height on the
     // left, whatever the size of the terminal
     Component component = Renderer(
         Container::Horizontal(
-            {Container::Vertical({calendar, timeline}), tasks, dump}),
+            {Container::Vertical({calendar, timeline}), tasks, today, dump}),
         [&] {
             return hbox({
                 vbox({
@@ -119,7 +132,7 @@ int main() {
                     timeline->Render() |
                         size(HEIGHT, EQUAL, contentHeight() - calendarHeight()),
                 }) | size(WIDTH, EQUAL, leftPanelWidth()),
-                (state.isDumpShown ? dump->Render() : tasks->Render()) | flex,
+                shownOnRight()->Render() | flex,
             });
         });
 
@@ -168,12 +181,11 @@ int main() {
             return true;
         }
 
-        // in the order that tab goes through them, and of their number keys
+        // in the order that tab goes through them
         const vector<pair<PanelID, Component>> panels = {
             {PanelID::Calendar, calendar},
             {PanelID::Timeline, timeline},
-            state.isDumpShown ? pair<PanelID, Component>{PanelID::Dump, dump}
-                              : pair<PanelID, Component>{PanelID::Tasks, tasks}};
+            {state.rightPanel, shownOnRight()}};
         size_t activeIndex = 0;
         while (panels[activeIndex].first != state.activePanel)
             activeIndex++;
@@ -205,13 +217,9 @@ int main() {
         } else if (event == Event::TabReverse) {
             goToPanel(
                 panels[(activeIndex + panels.size() - 1) % panels.size()].first);
-        } else if (event == Event::Character("1") ||
-                   event == Event::Character("2")) {
-            goToPanel(panels[event.character()[0] - '1'].first);
-        } else if (event == Event::Character("3")) {
-            goToPanel(PanelID::Tasks);
-        } else if (event == Event::Character("4")) {
-            goToPanel(state.isDumpShown ? PanelID::Tasks : PanelID::Dump);
+        } else if (event.is_character() && event.character() >= "1" &&
+                   event.character() <= "5") {
+            goToPanel(PanelID(event.character()[0] - '1'));
         } else if (event == Event::w) {
             // saving is the same from every panel. The dump is saved already,
             // unless that failed

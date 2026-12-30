@@ -9,6 +9,8 @@
 // The tasks themselves, without anything about how they are drawn or saved.
 
 enum class TaskStatus { Todo, Doing, Done };
+// goes back to the first one after the last
+TaskStatus nextStatus(TaskStatus status);
 
 enum class DateField { Assigned, Target, Due };
 const DateField ALL_DATE_FIELDS[] = {DateField::Assigned, DateField::Target,
@@ -44,6 +46,15 @@ struct Row {
     int depth;
 };
 
+// a todo that is left for today
+struct TodayRow {
+    Todo *todo;
+    // what it is a subtask of, if anything
+    const Todo *parent;
+    // the times it is scheduled for today, in order
+    std::vector<TimeRange> times;
+};
+
 bool isBlank(const std::string &value);
 
 std::string dateFieldLabel(DateField field);
@@ -53,6 +64,8 @@ bool isOverdue(const Todo &todo, DateField field, const Date &today);
 std::vector<Session> getSessions(const Todo &todo, DateField field);
 // the days of the sessions, without duplicates
 std::vector<Date> getDates(const Todo &todo, DateField field);
+// whether any date of this kind is on the day
+bool isOnDay(const Todo &todo, DateField field, const Date &day);
 // replaces the sessions of a field, where none clears it. Returns false if the
 // field can't hold them.
 bool setSessions(Todo &todo, DateField field, std::vector<Session> sessions);
@@ -61,6 +74,9 @@ bool setSessions(Todo &todo, DateField field, std::vector<Session> sessions);
 void countTodos(const std::vector<Todo> &todos, int &done, int &total);
 // the todos in order, without the ones that are folded
 std::vector<Row> getVisibleRows(std::vector<Todo> &todos, int depth);
+// The todos that aren't done and have any kind of date on this day, also when
+// they are folded. First the ones with a time, by when they start.
+std::vector<TodayRow> getTodayRows(std::vector<Todo> &todos, const Date &today);
 
 // These work for anything with subtasks of its own type, which are the todos and
 // the items of the task dump.

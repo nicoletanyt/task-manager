@@ -45,6 +45,7 @@ class DumpView : public ftxui::ComponentBase {
     void indentItem();
     void unindentItem();
     void movedItem(const DumpItem *item);
+    void updateItemsLeft();
     void itemsChanged();
     std::vector<DumpRow> getRows();
     ftxui::Element itemList(const std::vector<DumpRow> &rows);

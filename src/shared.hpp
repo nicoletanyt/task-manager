@@ -10,7 +10,8 @@ enum class Mode { Normal, Insert, Confirm };
 std::string modeToString(Mode mode);
 
 // the panel that the keys are for
-enum class PanelID { Calendar, Timeline, Tasks, Dump };
+// in the order of their number keys
+enum class PanelID { Calendar, Timeline, Tasks, Today, Dump };
 
 struct AppState {
     std::vector<Todo> todos;
@@ -21,8 +22,10 @@ struct AppState {
     Date chosenDay = {};
     Mode mode;
     PanelID activePanel = PanelID::Tasks;
-    // whether the task dump is shown in place of the tasks
-    bool isDumpShown = false;
+    // the one that is shown in the right half: the tasks, today or the dump
+    PanelID rightPanel = PanelID::Tasks;
+    // how many items of the task dump aren't done
+    int dumpItemsLeft = 0;
     // whether a todo is open in the detail view
     bool isDetailOpen = false;
     bool isHelpOpen = false;
@@ -43,4 +46,5 @@ void updateClock(AppState &state);
 // the size of the terminal.
 int contentHeight();
 int leftPanelWidth();
+int rightPanelWidth();
 int calendarHeight();

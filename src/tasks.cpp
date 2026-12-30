@@ -1,6 +1,7 @@
 #include "tasks.hpp"
 #include "file.hpp"
 #include "listkeys.hpp"
+#include "righttabs.hpp"
 #include "taskfile.hpp"
 #include "taskstyle.hpp"
 #include "widgets.hpp"
@@ -45,9 +46,8 @@ Element TaskView::OnRender() {
     int done = 0, total = 0;
     countTodos(_state.todos, done, total);
     Element view =
-        viewPanel(isDetailView ? "[3] task details" : "[3] tasks",
-                  to_string(done) + "/" + to_string(total) + " done", content,
-                  _state.activePanel == PanelID::Tasks);
+        rightPanel(_state, to_string(done) + "/" + to_string(total) + " done",
+                   content);
 
     Todo *todo = selectedTodo();
     if (_state.mode != Mode::Confirm || todo == nullptr)
@@ -177,19 +177,8 @@ void TaskView::toggleOpen() {
 
 void TaskView::cycleStatus() {
     Todo *todo = selectedTodo();
-    if (todo == nullptr)
-        return;
-    switch (todo->status) {
-    case TaskStatus::Todo:
-        todo->status = TaskStatus::Doing;
-        break;
-    case TaskStatus::Doing:
-        todo->status = TaskStatus::Done;
-        break;
-    case TaskStatus::Done:
-        todo->status = TaskStatus::Todo;
-        break;
-    }
+    if (todo != nullptr)
+        todo->status = nextStatus(todo->status);
 }
 
 void TaskView::togglePriority() {

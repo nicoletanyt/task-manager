@@ -30,6 +30,20 @@ class SeparateLines : public Node {
     }
 };
 
+string truncate(const string &value, int width) {
+    if (string_width(value) <= width)
+        return value;
+    string truncated;
+    int used = 0;
+    for (const string &glyph : Utf8ToGlyphs(value)) {
+        used += string_width(glyph);
+        if (used > width - 1)
+            break;
+        truncated += glyph;
+    }
+    return width > 0 ? truncated + "…" : "";
+}
+
 Element padded(Element content) {
     return hbox({text(" "), content | flex, text(" ")});
 }
@@ -40,7 +54,12 @@ static const string INFO_START = "┐", INFO_END = "┌─";
 
 Element panel(const string &title, const string &info, Element content,
               Color frame) {
-    Elements top = {text(TITLE_START), text(title) | bold, text(TITLE_END)};
+    return panel(text(title) | bold, info, content, frame);
+}
+
+Element panel(Element title, const string &info, Element content,
+              Color frame) {
+    Elements top = {text(TITLE_START), title, text(TITLE_END)};
     if (!info.empty()) {
         top.push_back(filler());
         top.push_back(text(INFO_START));
@@ -52,10 +71,13 @@ Element panel(const string &title, const string &info, Element content,
         color(frame));
 }
 
+int panelTitleWidth(const string &title) {
+    return 2 * PANEL_BORDER + string_width(TITLE_START + title + TITLE_END);
+}
+
 int panelInfoWidth(const string &title, int panelWidth) {
-    return panelWidth - 2 * PANEL_BORDER -
-           string_width(TITLE_START + title + TITLE_END + INFO_START +
-                        INFO_END);
+    return panelWidth - panelTitleWidth(title) -
+           string_width(INFO_START + INFO_END);
 }
 
 Element viewPanel(const string &title, const string &info, Element content,
@@ -118,6 +140,12 @@ Element selectableList(const vector<ListItem> &items, int selectedIndex,
     bool needsGap = true;
     for (int i = 0; i < (int)items.size(); i++) {
         const ListItem &item = items[i];
+        if (item.above) {
+            if (needsGap)
+                elements.push_back(separatorEmpty());
+            elements.push_back(item.above);
+            needsGap = true;
+        }
         // the edge takes the place of the padding, so that nothing moves
         Element edge = item.isPriority
                            ? separatorCharacter("▌") |

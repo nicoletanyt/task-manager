@@ -11,6 +11,9 @@
 const int PANEL_BORDER = 1;
 const int PANEL_PADDING = 1;
 
+// cuts off text that is too wide, and shows that it was
+std::string truncate(const std::string &value, int width);
+
 // a space on both sides
 ftxui::Element padded(ftxui::Element content);
 
@@ -19,6 +22,12 @@ ftxui::Element padded(ftxui::Element content);
 ftxui::Element panel(const std::string &title, const std::string &info,
                      ftxui::Element content,
                      ftxui::Color frame = theme::BORDER);
+// the same, for a title that has a style of its own
+ftxui::Element panel(ftxui::Element title, const std::string &info,
+                     ftxui::Element content,
+                     ftxui::Color frame = theme::BORDER);
+// how wide a panel has to be for its title
+int panelTitleWidth(const std::string &title);
 // how wide the info can be without covering the title
 int panelInfoWidth(const std::string &title, int panelWidth);
 // one of the main panels, which stands out while it is active
@@ -49,6 +58,8 @@ struct ListItem {
     bool canFill = true;
     // drawn below it without being a part of the selection, if there is any
     ftxui::Element below = nullptr;
+    // the same, for the heading of a group
+    ftxui::Element above = nullptr;
 };
 
 // Items with a blank line between them, and a box around the selected one.

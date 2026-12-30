@@ -27,21 +27,6 @@ static string repeat(const string &value, int count) {
     return repeated;
 }
 
-// cuts off text that is too wide, and shows that it was
-static string truncate(const string &value, int width) {
-    if (string_width(value) <= width)
-        return value;
-    string truncated;
-    int used = 0;
-    for (const string &glyph : Utf8ToGlyphs(value)) {
-        used += string_width(glyph);
-        if (used > width - 1)
-            break;
-        truncated += glyph;
-    }
-    return width > 0 ? truncated + "…" : "";
-}
-
 static TimeBlock createBlock(Todo *todo, const CalendarEvent *event,
                              const TimeRange &time) {
     int firstRow = time.start / MINUTES_PER_ROW;

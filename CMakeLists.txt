@@ -31,6 +31,8 @@ target_sources(main PRIVATE
     src/theme.cpp
     src/widgets.cpp
     src/listkeys.cpp
+    src/righttabs.cpp
+    src/today.cpp
     src/textprompt.cpp
     src/statusbar.cpp
 )

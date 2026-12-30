@@ -152,6 +152,33 @@ static void testMoving() {
                   "[ ] a\n\t[x] b\n\t\t@priority\n[ ] c\n");
 }
 
+static void testToday() {
+    const Date TODAY = {25, 12, 2026};
+    vector<Todo> todos = parseTodos(
+        "[ ] due\n\t@due 25/12/2026\n"
+        "[ ] late\n\t@assigned 25/12/2026 14:00-15:00, 26/12/2026 08:00-09:00\n"
+        "[ ] overdue\n\t@due 24/12/2026\n"
+        "[ ] parent\n"
+        "\t[x] done\n\t\t@due 25/12/2026\n"
+        "\t\t[~] early\n\t\t\t@due 25/12/2026\n"
+        "\t\t\t@assigned 25/12/2026 09:00-10:00, 25/12/2026 16:00-17:00\n"
+        "[ ] all\n\t@assigned 25/12/2026\n\t@target 25/12/2026\n"
+        "\t@due 25/12/2026\n"
+        "[ ] target\n\t@target 25/12/2026\n"
+        "[ ] tomorrow\n\t@assigned 26/12/2026\n"
+        "[ ] no date\n");
+    string rows;
+    for (const TodayRow &row : getTodayRows(todos, TODAY)) {
+        rows += row.todo->title + "<" + (row.parent ? row.parent->title : "");
+        for (const TimeRange &time : row.times)
+            rows += " " + formatTimeRange(time);
+        rows += "\n";
+    }
+    check<string>("today", rows,
+                  "early<done 09:00-10:00 16:00-17:00\n"
+                  "late< 14:00-15:00\ndue<\nall<\ntarget<\n");
+}
+
 static void testDates() {
     const Date TODAY = {25, 12, 2026}; // a Friday
     auto parse = [&](const string &input) {
@@ -211,6 +238,7 @@ int main() {
     testDumpFile();
     testTree();
     testMoving();
+    testToday();
     testDates();
     testFiles();
     if (failures == 0)
