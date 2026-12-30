@@ -26,6 +26,8 @@ struct AppState {
     // whether a todo is open in the detail view
     bool isDetailOpen = false;
     bool isHelpOpen = false;
+    // whether the last key was the first g of gg, which any other key cancels
+    bool isAfterG = false;
     Notification notification = {};
     // the calendars from calendar.json, for their names and colors
     std::vector<CalendarSource> calendars = {};

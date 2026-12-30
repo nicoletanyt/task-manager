@@ -30,6 +30,7 @@ target_sources(main PRIVATE
     src/date.cpp
     src/theme.cpp
     src/widgets.cpp
+    src/listkeys.cpp
     src/textprompt.cpp
     src/statusbar.cpp
 )

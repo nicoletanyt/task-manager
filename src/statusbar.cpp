@@ -50,7 +50,9 @@ Element statusBar(const AppState &state) {
                  {"x", "check"},
                  {"p", "priority"},
                  {"d", "delete"},
-                 {"j/k", "move"}};
+                 {"j/k", "move"},
+                 {"gg/G", "first/last"},
+                 {"y", "copy"}};
     } else {
         hints = {{"a", "add"}, {"i", "subtask"}, {"e", "edit"}};
         hints.push_back(state.isDetailOpen ? KeyHint{"[", "back"}
@@ -60,7 +62,9 @@ Element statusBar(const AppState &state) {
                                    {"n", "note"},
                                    {"A/T/D", "dates"},
                                    {"d", "delete"},
-                                   {"enter", "fold"}});
+                                   {"enter", "fold"},
+                                   {"gg/G", "first/last"},
+                                   {"y", "copy"}});
     }
     if (state.mode == Mode::Normal) {
         string otherPanel = state.isDumpShown ? "tasks" : "dump";
@@ -114,11 +118,12 @@ static Element keyGroup(const string &title, const vector<KeyHint> &hints) {
 }
 
 Element keyHelp(const AppState &state) {
+    // as many lines as fit in a terminal with 24 rows
     Element tasks = keyGroup("Tasks", {{"j/k", "move down or up"},
-                                       {"a", "add a task"},
-                                       {"i", "add a subtask"},
-                                       {"e", "edit the title"},
-                                       {"n", "edit the note", icons::NOTE},
+                                       {"gg/G", "go to the first or last"},
+                                       {"a/i", "add a task or subtask"},
+                                       {"e/n", "edit the title or note", icons::NOTE},
+                                       {"y", "copy the title"},
                                        {"x", "change the status"},
                                        {"p", "toggle priority", "▌", theme::PRIORITY},
                                        {"d", "delete"},
@@ -127,8 +132,10 @@ Element keyHelp(const AppState &state) {
     // in the same place as the tasks, like the panel itself
     if (state.isDumpShown)
         tasks = keyGroup("Task dump", {{"j/k", "move down or up"},
+                                       {"gg/G", "go to the first or last"},
                                        {"a", "add items"},
                                        {"e", "edit"},
+                                       {"y", "copy the title"},
                                        {"x", "check or uncheck"},
                                        {"p", "toggle priority", "▌", theme::PRIORITY},
                                        {"d", "delete"}});

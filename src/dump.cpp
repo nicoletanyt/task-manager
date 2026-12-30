@@ -1,5 +1,6 @@
 #include "dump.hpp"
 #include "file.hpp"
+#include "listkeys.hpp"
 #include "taskfile.hpp"
 #include "taskstyle.hpp"
 #include "widgets.hpp"
@@ -67,13 +68,13 @@ bool DumpView::OnEvent(Event event) {
     if (_items.empty())
         return false;
 
-    int lastIndex = (int)_items.size() - 1;
-    if (event == Event::j) {
-        _selectedIndex = min(_selectedIndex + 1, lastIndex);
-    } else if (event == Event::k) {
-        _selectedIndex = max(_selectedIndex - 1, 0);
-    } else if (event == Event::e) {
+    if (moveSelection(_state, event, _items.size(), _selectedIndex))
+        return true;
+
+    if (event == Event::e) {
         startEditing();
+    } else if (event == Event::y) {
+        copyTitle(_state, _items[_selectedIndex].title);
     } else if (event == Event::x) {
         _items[_selectedIndex].isDone = !_items[_selectedIndex].isDone;
         itemsChanged();
@@ -82,7 +83,7 @@ bool DumpView::OnEvent(Event event) {
         itemsChanged();
     } else if (event == Event::d) {
         _items.erase(_items.begin() + _selectedIndex);
-        _selectedIndex = max(min(_selectedIndex, lastIndex - 1), 0);
+        _selectedIndex = max(min(_selectedIndex, (int)_items.size() - 1), 0);
         itemsChanged();
     } else {
         return false;

@@ -142,6 +142,11 @@ int main() {
             return true;
         }
 
+        // here, since not every key gets to the lists. Moving the mouse is also an
+        // event, but not a key
+        if (event != Event::g && !event.is_mouse())
+            state.isAfterG = false;
+
         if (isSkippingPaste)
             return true;
 

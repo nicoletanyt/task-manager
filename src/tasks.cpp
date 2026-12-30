@@ -1,5 +1,6 @@
 #include "tasks.hpp"
 #include "file.hpp"
+#include "listkeys.hpp"
 #include "taskfile.hpp"
 #include "taskstyle.hpp"
 #include "widgets.hpp"
@@ -76,15 +77,10 @@ Element TaskView::OnRender() {
 bool TaskView::OnEvent(Event event) {
     switch (_state.mode) {
     case Mode::Normal: {
+        if (moveSelection(_state, event, getRows().size(), _selectedIndex))
+            return true;
         if (event == Event::a) {
             startAddingTodo();
-            return true;
-        } else if (event == Event::j) {
-            _selectedIndex = min(_selectedIndex + 1,
-                                max((int)getRows().size() - 1, 0));
-            return true;
-        } else if (event == Event::k) {
-            _selectedIndex = max(_selectedIndex - 1, 0);
             return true;
         } else if (event == Event::i) {
             startAddingSubtask();
@@ -109,6 +105,10 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::e) {
             startEditingTitle();
+            return true;
+        } else if (event == Event::y) {
+            if (Todo *todo = selectedTodo())
+                copyTitle(_state, todo->title);
             return true;
         } else if (event == Event::d) {
             if (selectedTodo() != nullptr)
