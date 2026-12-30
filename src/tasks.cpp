@@ -30,25 +30,6 @@ TaskView::TaskView(AppState &state, string filename)
     load();
 }
 
-// asks before deleting, since the subtasks are deleted too
-Element TaskView::deleteConfirmation(const Todo &todo) {
-    int done = 0, total = 0;
-    countTodos(todo.subtasks, done, total);
-
-    Elements lines = {paragraph(todo.title) | bold};
-    if (total > 0)
-        lines.push_back(text("and its " + to_string(total) +
-                             (total == 1 ? " subtask" : " subtasks")) |
-                        color(theme::MUTED));
-    lines.push_back(separatorEmpty());
-    lines.push_back(hbox(
-        {keyHint("y", "yes"), text("   "), keyHint("n", "no")}));
-
-    return panel("delete task?", "", padded(vbox(lines)), theme::ERROR) |
-           size(WIDTH, GREATER_THAN, 24) | size(WIDTH, LESS_THAN, 50) |
-           clear_under;
-}
-
 Element TaskView::OnRender() {
     bool isDetailView = !_detailViews.empty();
 
@@ -71,7 +52,10 @@ Element TaskView::OnRender() {
     Todo *todo = selectedTodo();
     if (_state.mode != Mode::Confirm || todo == nullptr)
         return view;
-    return dbox({view, deleteConfirmation(*todo) | center});
+
+    int subtasksDone = 0, subtaskCount = 0;
+    countTodos(todo->subtasks, subtasksDone, subtaskCount);
+    return dbox({view, deleteConfirmation(todo->title, subtaskCount) | center});
 }
 
 bool TaskView::OnEvent(Event event) {
@@ -93,6 +77,12 @@ bool TaskView::OnEvent(Event event) {
             return true;
         } else if (event == Event::Character("[")) {
             closeDetails();
+            return true;
+        } else if (event == Event::m) {
+            indentTodo();
+            return true;
+        } else if (event == Event::M) {
+            unindentTodo();
             return true;
         } else if (event == Event::x) {
             cycleStatus();
@@ -250,10 +240,58 @@ void TaskView::deleteTodo() {
     if (todo == openTodo())
         closeDetails();
     removeTodo(_state.todos, todo);
+    keepSelectionOnList();
+}
 
-    // the last row may be gone, so keep the selection on the list
+// the last row may be gone
+void TaskView::keepSelectionOnList() {
     int lastIndex = (int)getRows().size() - 1;
     _selectedIndex = max(min(_selectedIndex, lastIndex), 0);
+}
+
+// makes it a subtask of the row above
+void TaskView::indentTodo() {
+    vector<Row> rows = getRows();
+    if (_selectedIndex < 1 || _selectedIndex >= (int)rows.size())
+        return;
+    // before moving, since that can change where the todos are. This one is above,
+    // so it stays in the same row.
+    int parentIndex = _selectedIndex - 1;
+    Todo *moved = moveUnder(_state.todos, rows[_selectedIndex].todo,
+                            rows[parentIndex].todo);
+    if (moved == nullptr)
+        return;
+    // so that the moved one is visible
+    getRows()[parentIndex].todo->opened = true;
+    selectTodo(moved);
+}
+
+// moves it to right after its parent
+void TaskView::unindentTodo() {
+    Todo *todo = selectedTodo();
+    // the open todo is the top level of the detail view, and has to stay there
+    if (todo == nullptr || todo == openTodo())
+        return;
+    Todo *moved = moveOut(_state.todos, todo);
+    if (moved == nullptr)
+        return;
+    if (!selectTodo(moved)) {
+        keepSelectionOnList();
+        _state.notification.show(NotificationType::Success,
+                                 "Moved out of this task");
+    }
+}
+
+// returns false if it isn't in the list that is shown
+bool TaskView::selectTodo(const Todo *todo) {
+    vector<Row> rows = getRows();
+    for (size_t i = 0; i < rows.size(); i++) {
+        if (rows[i].todo == todo) {
+            _selectedIndex = i;
+            return true;
+        }
+    }
+    return false;
 }
 
 void TaskView::startEditingDates(DateField field) {

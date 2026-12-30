@@ -9,6 +9,11 @@
 #include <string>
 #include <vector>
 
+struct DumpRow {
+    DumpItem *item;
+    int depth;
+};
+
 // A scratchpad that takes the place of the tasks. It is separate from the todos,
 // and saves to its own file after every change.
 class DumpView : public ftxui::ComponentBase {
@@ -36,8 +41,13 @@ class DumpView : public ftxui::ComponentBase {
     void addItem();
     void startEditing();
     void saveTitle();
+    void deleteItem();
+    void indentItem();
+    void unindentItem();
+    void movedItem(const DumpItem *item);
     void itemsChanged();
-    ftxui::Element itemList();
+    std::vector<DumpRow> getRows();
+    ftxui::Element itemList(const std::vector<DumpRow> &rows);
 };
 
 std::shared_ptr<DumpView> CreateDumpView(AppState &state,

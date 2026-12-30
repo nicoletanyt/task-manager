@@ -32,6 +32,9 @@ ftxui::Element inputField(const std::string &label, ftxui::Element input,
 // a key and what it does
 ftxui::Element keyHint(const std::string &key, const std::string &action);
 
+// asks before deleting something, since its subtasks are deleted too
+ftxui::Element deleteConfirmation(const std::string &title, int subtaskCount);
+
 // takes the place of a list without any items
 ftxui::Element emptyMessage(const std::string &message);
 

@@ -158,9 +158,13 @@ int main() {
             return true;
         }
 
-        // only tasks ask for confirmation, and it has to be answered first
+        // only the tasks and the task dump ask for confirmation, and it has to be
+        // answered first
         if (state.mode == Mode::Confirm) {
-            tasks->OnEvent(event);
+            if (state.activePanel == PanelID::Dump)
+                dump->OnEvent(event);
+            else
+                tasks->OnEvent(event);
             return true;
         }
 

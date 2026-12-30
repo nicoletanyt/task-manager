@@ -96,7 +96,7 @@ bool CalendarView::OnEvent(Event event) {
     }
     case Mode::Insert:
         return _prompt->OnEvent(event);
-    // answered by the tasks
+    // answered by the tasks or the task dump
     case Mode::Confirm:
         break;
     }

@@ -42,7 +42,6 @@ class TaskView : public ftxui::ComponentBase {
     // for everything that is typed
     std::shared_ptr<TextPrompt> _prompt;
 
-    ftxui::Element deleteConfirmation(const Todo &todo);
     ftxui::Element taskList(const std::vector<Row> &rows);
     ftxui::Elements dateElements(const Todo &todo, DateField field);
     ftxui::Element taskSummary(const Todo &todo);
@@ -69,6 +68,10 @@ class TaskView : public ftxui::ComponentBase {
     void startEditingTitle();
     void saveTitle();
     void deleteTodo();
+    void keepSelectionOnList();
+    void indentTodo();
+    void unindentTodo();
+    bool selectTodo(const Todo *todo);
     void startEditingDates(DateField field);
     void saveDates(DateField field);
 

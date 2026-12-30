@@ -50,6 +50,7 @@ Element statusBar(const AppState &state) {
                  {"x", "check"},
                  {"p", "priority"},
                  {"d", "delete"},
+                 {"m/M", "nest/unnest"},
                  {"j/k", "move"},
                  {"gg/G", "first/last"},
                  {"y", "copy"}};
@@ -62,6 +63,7 @@ Element statusBar(const AppState &state) {
                                    {"n", "note"},
                                    {"A/T/D", "dates"},
                                    {"d", "delete"},
+                                   {"m/M", "nest/unnest"},
                                    {"enter", "fold"},
                                    {"gg/G", "first/last"},
                                    {"y", "copy"}});
@@ -123,6 +125,7 @@ Element keyHelp(const AppState &state) {
                                        {"gg/G", "go to the first or last"},
                                        {"a/i", "add a task or subtask"},
                                        {"e/n", "edit the title or note", icons::NOTE},
+                                       {"m/M", "nest under above, or unnest"},
                                        {"y", "copy the title"},
                                        {"x", "change the status"},
                                        {"p", "toggle priority", "▌", theme::PRIORITY},
@@ -135,6 +138,7 @@ Element keyHelp(const AppState &state) {
                                        {"gg/G", "go to the first or last"},
                                        {"a", "add items"},
                                        {"e", "edit"},
+                                       {"m/M", "nest under above, or unnest"},
                                        {"y", "copy the title"},
                                        {"x", "check or uncheck"},
                                        {"p", "toggle priority", "▌", theme::PRIORITY},
@@ -144,8 +148,7 @@ Element keyHelp(const AppState &state) {
                                              {"h/l", "change day"},
                                              {"t", "go to today"},
                                              {"enter", "open the task or event"},
-                                             {"e", "edit the session"},
-                                             {"d", "remove the session"}});
+                                             {"e/d", "edit or remove the session"}});
     Element rest = vbox({
         keyGroup("Dates",
                  {{"A", "assigned dates and times", icons::ASSIGNED, theme::ASSIGNED},

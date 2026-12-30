@@ -3,6 +3,7 @@
 #include "date.hpp"
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The tasks themselves, without anything about how they are drawn or saved.
@@ -35,6 +36,7 @@ struct DumpItem {
     bool isDone = false;
     // kept when the item is done, the same as for todos
     bool isPriority = false;
+    std::vector<DumpItem> subtasks = {};
 };
 
 struct Row {
@@ -57,10 +59,82 @@ bool setSessions(Todo &todo, DateField field, std::vector<Session> sessions);
 
 // adds the number of todos and all of their subtasks
 void countTodos(const std::vector<Todo> &todos, int &done, int &total);
-// removes the target and its subtasks, wherever it is nested
-bool removeTodo(std::vector<Todo> &todos, const Todo *target);
-// finds the index at each level of nesting that leads to the target
-bool findPath(const std::vector<Todo> &todos, const Todo *target,
-              std::vector<int> &path);
 // the todos in order, without the ones that are folded
 std::vector<Row> getVisibleRows(std::vector<Todo> &todos, int depth);
+
+// These work for anything with subtasks of its own type, which are the todos and
+// the items of the task dump.
+
+// removes the target and its subtasks, wherever it is nested
+template <typename T>
+bool removeTodo(std::vector<T> &todos, const T *target) {
+    for (size_t i = 0; i < todos.size(); i++) {
+        if (&todos[i] == target) {
+            todos.erase(todos.begin() + i);
+            return true;
+        }
+        if (removeTodo(todos[i].subtasks, target))
+            return true;
+    }
+    return false;
+}
+
+// finds the index at each level of nesting that leads to the target
+template <typename T>
+bool findPath(const std::vector<T> &todos, const T *target,
+              std::vector<int> &path) {
+    for (size_t i = 0; i < todos.size(); i++) {
+        path.push_back(i);
+        if (&todos[i] == target || findPath(todos[i].subtasks, target, path))
+            return true;
+        path.pop_back();
+    }
+    return false;
+}
+
+// the list that the last index of the path is for
+template <typename T>
+std::vector<T> &siblingsAt(std::vector<T> &todos, const std::vector<int> &path) {
+    std::vector<T> *siblings = &todos;
+    for (size_t i = 0; i + 1 < path.size(); i++)
+        siblings = &(*siblings)[path[i]].subtasks;
+    return *siblings;
+}
+
+// Makes the target the last subtask of a todo above it, together with its own
+// subtasks. Returns where it is now, or nothing if it can't move there. Other
+// pointers to todos may not be valid anymore.
+template <typename T>
+T *moveUnder(std::vector<T> &todos, const T *target, const T *parent) {
+    std::vector<int> from, to;
+    if (!findPath(todos, target, from) || !findPath(todos, parent, to))
+        return nullptr;
+    // Only what comes before the target can be its parent. That leaves out itself
+    // and its own subtasks, and means that removing it doesn't move the parent.
+    bool isAlreadyThere = to == std::vector<int>(from.begin(), from.end() - 1);
+    if (!(to < from) || isAlreadyThere)
+        return nullptr;
+
+    std::vector<T> &siblings = siblingsAt(todos, from);
+    T moved = std::move(siblings[from.back()]);
+    siblings.erase(siblings.begin() + from.back());
+    std::vector<T> &subtasks = siblingsAt(todos, to)[to.back()].subtasks;
+    subtasks.push_back(std::move(moved));
+    return &subtasks.back();
+}
+
+// Moves the target out of its parent, to right after it. Returns the same as
+// moveUnder().
+template <typename T>
+T *moveOut(std::vector<T> &todos, const T *target) {
+    std::vector<int> path;
+    if (!findPath(todos, target, path) || path.size() < 2)
+        return nullptr;
+
+    std::vector<T> &siblings = siblingsAt(todos, path);
+    T moved = std::move(siblings[path.back()]);
+    siblings.erase(siblings.begin() + path.back());
+    path.pop_back();
+    std::vector<T> &outer = siblingsAt(todos, path);
+    return &*outer.insert(outer.begin() + path.back() + 1, std::move(moved));
+}

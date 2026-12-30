@@ -11,6 +11,6 @@
 std::string formatTodos(const std::vector<Todo> &todos);
 std::vector<Todo> parseTodos(const std::string &content);
 
-// The text of dump.txt, which is the same without the nesting, notes and dates.
+// The text of dump.txt, which is the same without the notes and dates.
 std::string formatDump(const std::vector<DumpItem> &items);
 std::vector<DumpItem> parseDump(const std::string &content);

@@ -95,6 +95,9 @@ static void testDumpFile() {
     check<string>("edited dump",
                   resaveDump("a\r\n@priority \r\n\r\n[x] b\r\n[~] c\r\n"),
                   "[ ] a\n\t@priority\n[x] b\n[ ] [~] c\n");
+    const string NESTED = "[ ] a\n\t@priority\n\t[x] b\n\t\t@priority\n"
+                          "\t\t[ ] c\n\t[ ] d\n[ ] e\n";
+    check("nested dump", resaveDump(NESTED), NESTED);
 }
 
 static void testTree() {
@@ -116,6 +119,37 @@ static void testTree() {
 
     check("removed", removeTodo(todos, &todos[0].subtasks[0]), true);
     check<string>("after removing", formatTodos(todos), "[x] a\n[ ] d\n");
+}
+
+static void testMoving() {
+    const string DETAILS = "\t> note\n\t@priority\n\t@due 04/02/2027\n";
+    vector<Todo> todos =
+        parseTodos("[ ] a\n\t[ ] b\n[~] c\n" + DETAILS + "\t[x] d\n[ ] e\n");
+
+    check("first", moveUnder(todos, &todos[0], &todos[0]) == nullptr, true);
+    check("under its own subtask",
+          moveUnder(todos, &todos[1], &todos[1].subtasks[0]) == nullptr, true);
+    check("under its parent",
+          moveUnder(todos, &todos[0].subtasks[0], &todos[0]) == nullptr, true);
+    check("out of the top level", moveOut(todos, &todos[1]) == nullptr, true);
+    const string BEFORE = formatTodos(todos);
+
+    Todo *moved = moveUnder(todos, &todos[1], &todos[0].subtasks[0]);
+    check<string>("moved todo", moved ? moved->title : "none", "c");
+    check<string>("two levels deep", formatTodos(todos),
+                  "[ ] a\n\t[ ] b\n\t\t[~] c\n\t\t\t> note\n"
+                  "\t\t\t@priority\n\t\t\t@due 04/02/2027\n"
+                  "\t\t\t[x] d\n[ ] e\n");
+    moved = moveOut(todos, moved);
+    check("next to its parent", moved == &todos[0].subtasks[1], true);
+    moved = moveOut(todos, moved);
+    check("at the top level", moved == &todos[1], true);
+    check("back where it was", formatTodos(todos), BEFORE);
+
+    vector<DumpItem> items = parseDump("a\n[x] b\n\t@priority\nc\n");
+    moveUnder(items, &items[1], &items[0]);
+    check<string>("dump", formatDump(items),
+                  "[ ] a\n\t[x] b\n\t\t@priority\n[ ] c\n");
 }
 
 static void testDates() {
@@ -176,6 +210,7 @@ int main() {
     testEditedTodoFile();
     testDumpFile();
     testTree();
+    testMoving();
     testDates();
     testFiles();
     if (failures == 0)

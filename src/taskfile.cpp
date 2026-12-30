@@ -63,6 +63,17 @@ static TaskStatus readCheckbox(string &title) {
     return TaskStatus::Todo;
 }
 
+// adds it after the others, and returns where it is
+template <typename T>
+static T &addAtDepth(vector<T> &items, const T &item, size_t depth) {
+    // walk down the last item of each level to find the parent
+    vector<T> *siblings = &items;
+    for (size_t i = 0; i < depth && !siblings->empty(); i++)
+        siblings = &siblings->back().subtasks;
+    siblings->push_back(item);
+    return siblings->back();
+}
+
 enum class DateLine { None, Valid, Invalid };
 
 // reads a line of dates into the todo, if it is one
@@ -139,42 +150,48 @@ vector<Todo> parseTodos(const string &content) {
         Todo todo = {.title = line};
         todo.status = readCheckbox(todo.title);
 
-        // walk down the last todo of each level to find the parent
-        vector<Todo> *siblings = &todos;
-        for (size_t i = 0; i < depth && !siblings->empty(); i++)
-            siblings = &siblings->back().subtasks;
-        siblings->push_back(todo);
-        last = &siblings->back();
+        last = &addAtDepth(todos, todo, depth);
     }
     return todos;
 }
 
+static void writeDump(string &out, const vector<DumpItem> &items, int depth) {
+    string indentation(depth, '\t');
+    for (const DumpItem &item : items) {
+        out += indentation +
+               statusPrefix(item.isDone ? TaskStatus::Done : TaskStatus::Todo) +
+               item.title + "\n";
+        if (item.isPriority)
+            out += indentation + "\t" + PRIORITY_LINE + "\n";
+        writeDump(out, item.subtasks, depth + 1);
+    }
+}
+
 string formatDump(const vector<DumpItem> &items) {
     string content;
-    for (const DumpItem &item : items) {
-        content += statusPrefix(item.isDone ? TaskStatus::Done
-                                            : TaskStatus::Todo) +
-                   item.title + "\n";
-        if (item.isPriority)
-            content += "\t" + PRIORITY_LINE + "\n";
-    }
+    writeDump(content, items, 0);
     return content;
 }
 
 vector<DumpItem> parseDump(const string &content) {
     vector<DumpItem> items;
-    for (const string &line : splitLines(content)) {
-        if (!items.empty() && isPriorityLine(line)) {
-            items.back().isPriority = true;
+    // the one that a priority line below it is for
+    DumpItem *last = nullptr;
+    for (string line : splitLines(content)) {
+        if (last != nullptr && isPriorityLine(line)) {
+            last->isPriority = true;
             continue;
         }
+        size_t depth = line.find_first_not_of('\t');
+        line = line.substr(depth);
+
         DumpItem item = {.title = line};
         TaskStatus status = readCheckbox(item.title);
         // there is no such status here, so it is a part of the title
         if (status == TaskStatus::Doing)
             item.title = line;
         item.isDone = status == TaskStatus::Done;
-        items.push_back(item);
+        last = &addAtDepth(items, item, depth);
     }
     return items;
 }

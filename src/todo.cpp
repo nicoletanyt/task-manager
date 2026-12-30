@@ -64,29 +64,6 @@ void countTodos(const vector<Todo> &todos, int &done, int &total) {
     }
 }
 
-bool removeTodo(vector<Todo> &todos, const Todo *target) {
-    for (size_t i = 0; i < todos.size(); i++) {
-        if (&todos[i] == target) {
-            todos.erase(todos.begin() + i);
-            return true;
-        }
-        if (removeTodo(todos[i].subtasks, target))
-            return true;
-    }
-    return false;
-}
-
-bool findPath(const vector<Todo> &todos, const Todo *target,
-              vector<int> &path) {
-    for (size_t i = 0; i < todos.size(); i++) {
-        path.push_back(i);
-        if (&todos[i] == target || findPath(todos[i].subtasks, target, path))
-            return true;
-        path.pop_back();
-    }
-    return false;
-}
-
 vector<Row> getVisibleRows(vector<Todo> &todos, int depth) {
     vector<Row> rows;
     for (Todo &todo : todos) {

@@ -85,6 +85,21 @@ Element keyHint(const string &key, const string &action) {
            color(theme::MUTED);
 }
 
+Element deleteConfirmation(const string &title, int subtaskCount) {
+    Elements lines = {paragraph(title) | bold};
+    if (subtaskCount > 0)
+        lines.push_back(text("and its " + to_string(subtaskCount) +
+                             (subtaskCount == 1 ? " subtask" : " subtasks")) |
+                        color(theme::MUTED));
+    lines.push_back(separatorEmpty());
+    lines.push_back(hbox(
+        {keyHint("y", "yes"), text("   "), keyHint("n", "no")}));
+
+    return panel("delete task?", "", padded(vbox(lines)), theme::ERROR) |
+           size(WIDTH, GREATER_THAN, 24) | size(WIDTH, LESS_THAN, 50) |
+           clear_under;
+}
+
 Element emptyMessage(const string &message) {
     return text(" " + message) | color(theme::FAINT);
 }
